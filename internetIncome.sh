@@ -34,6 +34,7 @@ firefox_data_folder="firefoxdata"
 firefox_profile_data="firefoxprofiledata"
 idlepay_data_folder="idlepay-data"
 mysterium_data_folder="mysterium-data"
+netyield_data_folder="netyield-data"
 titan_data_folder="titan-data"
 traffmonetizer_data_folder="traffmonetizerdata"
 urnetwork_data_folder="urnetwork-data"
@@ -86,7 +87,7 @@ vpns_file="vpns.txt"
 required_files=($banner_file $generate_device_ids_file $properties_file $restart_file)
 files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $dnscrypt_file $dnscrypt_tar_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hickory_dns_apk_file $hickory_dns_config_file $idlepay_proxies_file $iptables_apk_file $libgcc_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
 folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data)
-back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
+back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
 restricted_ports=(1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95 101 102 103 104 109 110 111 113 115 117 119 123 135 137 139 143 161 179 389 427 465 512 513 514 515 526 530 531 532 540 548 554 556 563 587 601 636 993 995 1719 1720 1723 2049 3659 4045 5060 5061 6000 6566 6665 6666 6667 6668 6669 6697 10080)
 
@@ -857,6 +858,7 @@ execute_docker_command() {
 is_hostname_enabled() {
   [[ $WIPTER_EMAIL && $WIPTER_PASSWORD ]] && return 0
   [[ $IDLEPAY_KEY ]] && return 0
+  [[ $NETYIELD_API_KEY ]] && return 0
   return 1
 }
 
@@ -884,6 +886,7 @@ is_tun_required() {
   [[ $GRASS_EMAIL && $GRASS_PASSWORD ]] && return 0
   [[ $GRADIENT_EMAIL && $GRADIENT_PASSWORD ]] && return 0
   [[ $EARN_FM_API && "$USE_EARN_FM_FLEETSHARE" != true ]] && return 0
+  [[ $NETYIELD_API_KEY ]] && return 0
   [[ $PROXYRACK_API ]] && return 0
   [[ $PROXYBASE_ACCOUNT_ID ]] && return 0
   [[ $IPROYALS_EMAIL && $IPROYALS_PASSWORD ]] && return 0
@@ -1904,6 +1907,22 @@ start_containers() {
         exit 1
       fi
     fi
+  fi
+
+  # Starting NetYield container
+  if [[ $NETYIELD_API_KEY ]]; then
+    if [ "$container_pulled" = false ]; then
+      sudo docker pull netyield/peer-client:latest
+    fi
+    # Create NetYield data folder
+    mkdir -p $PWD/$netyield_data_folder/data$i
+    sudo chmod -R 777 $PWD/$netyield_data_folder/data$i
+    local NETYIELD_HOST_NAME
+    if [[ "$NETWORK_TUN" == --network=multi* || -z "$proxy" ]]; then
+      NETYIELD_HOST_NAME="--hostname $DEVICE_NAME$i"
+    fi
+    docker_parameters=($NETYIELD_HOST_NAME $LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN --read-only --tmpfs /tmp:size=16m,mode=1777 --cap-drop ALL --security-opt no-new-privileges:true -e NETYIELD_API_KEY=$NETYIELD_API_KEY --mount type=bind,source=$PWD/$netyield_data_folder/data$i,target=/var/lib/netyield netyield/peer-client:latest)
+    execute_docker_command "NetYield" "netyield$UNIQUE_ID$i" "netyield/peer-client:latest" "${docker_parameters[@]}"
   fi
 
   # Starting ProxyRack container
