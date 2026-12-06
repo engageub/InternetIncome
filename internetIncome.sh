@@ -42,6 +42,7 @@ adnade_containers_file="adnadecontainers.txt"
 firefox_containers_file="firefoxcontainers.txt"
 chrome_containers_file="chromecontainers.txt"
 bitping_data_folder="bitping-data"
+netyield_data_folder="netyield-data"
 urnetwork_data_folder="urnetwork-data"
 firefox_data_folder="firefoxdata"
 firefox_profile_data="firefoxprofiledata"
@@ -63,7 +64,7 @@ process_id_file="process.pid"
 required_files=($banner_file $properties_file $firefox_profile_zipfile $restart_file $chrome_profile_zipfile)
 files_to_be_removed=($earn_fm_config_file $dns_resolver_file $container_names_file $networks_file $mysterium_file $ebesucher_file $adnade_file $adnade_containers_file $firefox_containers_file $chrome_containers_file $ur_proxies_file $ur_data_proxies_file $idlepay_proxies_file $process_id_file)
 folders_to_be_removed=($adnade_data_folder $firefox_data_folder $firefox_profile_data $earnapp_data_folder $chrome_data_folder $chrome_profile_data)
-back_up_folders=($titan_data_folder $network3_data_folder $bitping_data_folder $urnetwork_data_folder $traffmonetizer_data_folder $mysterium_data_folder $idlepay_data_folder)
+back_up_folders=($titan_data_folder $network3_data_folder $bitping_data_folder $urnetwork_data_folder $traffmonetizer_data_folder $netyield_data_folder $mysterium_data_folder $idlepay_data_folder)
 
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
 container_pulled=false
@@ -269,6 +270,7 @@ validate_proxies() {
 is_hostname_enabled() {
   [[ $WIPTER_EMAIL && $WIPTER_PASSWORD ]] && return 0
   [[ $IDLEPAY_KEY ]] && return 0
+  [[ $NETYIELD_API_KEY ]] && return 0
   return 1
 }
 
@@ -293,6 +295,7 @@ is_tun_required() {
   [[ $GRASS_EMAIL && $GRASS_PASSWORD ]] && return 0
   [[ $GRADIENT_EMAIL && $GRADIENT_PASSWORD ]] && return 0
   [[ $EARN_FM_API && "$USE_EARN_FM_FLEETSHARE" != true ]] && return 0
+  [[ $NETYIELD_API_KEY ]] && return 0
   [[ $PROXYRACK_API ]] && return 0
   [[ $PROXYBASE_ACCOUNT_ID ]] && return 0
   [[ $IPROYALS_EMAIL && $IPROYALS_PASSWORD ]] && return 0
@@ -818,6 +821,31 @@ start_containers() {
   else
     if [[ "$container_pulled" == false && "$ENABLE_LOGS" == true ]]; then
       echo -e "${ORANGE}EarnFM Fleetshare is not configured. Ignoring EarnFM Fleetshare..${NOCOLOUR}"
+    fi
+  fi
+
+  # Starting NetYield container
+  if [[ $NETYIELD_API_KEY ]]; then
+    echo -e "${YELLOW}Starting NetYield container..${NOCOLOUR}"
+    if [ "$container_pulled" = false ]; then
+      sudo docker pull netyield/peer-client:latest
+    fi
+    mkdir -p $PWD/$netyield_data_folder/data$i
+    sudo chmod -R 777 $PWD/$netyield_data_folder/data$i
+    local NETYIELD_HOST_NAME=""
+    if [[ -z "$proxy" ]]; then
+      NETYIELD_HOST_NAME="--hostname $DEVICE_NAME$i"
+    fi
+    check_container_exists netyield$UNIQUE_ID$i netyield/peer-client:latest
+    if CONTAINER_ID=$(sudo docker run -d $WATCH_TOWER_LABEL --name netyield$UNIQUE_ID$i $NETYIELD_HOST_NAME --restart=always $LOGS_PARAM $DNS_VOLUME $NETWORK_TUN --read-only --tmpfs /tmp:size=16m,mode=1777 --cap-drop ALL --security-opt no-new-privileges:true -e NETYIELD_API_KEY=$NETYIELD_API_KEY --mount type=bind,source=$PWD/$netyield_data_folder/data$i,target=/var/lib/netyield netyield/peer-client:latest); then
+      echo -e "${GREEN}Container netyield$UNIQUE_ID$i started successfully.${NOCOLOUR}"
+    else
+      echo -e "${RED}Failed to start container for NetYield. Exiting..${NOCOLOUR}"
+      exit 1
+    fi
+  else
+    if [[ "$container_pulled" == false && "$ENABLE_LOGS" == true ]]; then
+      echo -e "${ORANGE}NetYield API key is not configured. Ignoring NetYield..${NOCOLOUR}"
     fi
   fi
 
