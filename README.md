@@ -28,6 +28,7 @@ File Internet Crime Complaints World Wide here: https://www.ic3.gov/
 | App Name | Residential/Home ISP | Datacenter/Hosting/VPS |Limit per Account|Devices per IP| Payment|
 |  :--- |  :---: |  :---: | :---: | :---: | :---: |
 | ![](https://www.google.com/s2/favicons?domain=idlepay.io&sz=16) [IdlePay](https://idlepay.io/?ref=73396229)  | :heavy_check_mark:	  | :heavy_check_mark: | No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
+| ![](https://www.google.com/s2/favicons?domain=netyield.io.io&sz=16) [NetYield](https://netyield.io/register?ref=GVIZRXW)  | :heavy_check_mark:	  | :heavy_check_mark: | No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
 | ![](https://www.google.com/s2/favicons?domain=antgain.app&sz=16) [AntGain](https://t.co/0phceMTJhF)  | :heavy_check_mark:	  | :heavy_check_mark: | No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
 | ![](https://www.google.com/s2/favicons?domain=ur.io&sz=16) [URnetwork](https://ur.io/c?bonus=YSC0T7) (Use refer code `YSC0T7` in settings for bonus) | :heavy_check_mark:	  | :heavy_check_mark: |No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
 | ![](https://www.google.com/s2/favicons?domain=earn.fm&sz=16) [EarnFM](https://t.co/SX6ggtooDW)  | :heavy_check_mark:	  | :heavy_check_mark: |No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto, ![](https://www.google.com/s2/favicons?domain=paypal.com&sz=16) Paypal, 🎁 Giftcard |
@@ -131,7 +132,7 @@ sudo bash internetIncome.sh --deleteBackup
 ## :department_store:	Proxies or Hosting Providers
 [Click here to get proxies or hosting providers with free credits.](https://github.com/engageub/InternetIncome/wiki/Proxies-and-Hosting-Providers)
 
-**<ins>Note:</ins>** ![](https://www.google.com/s2/favicons?domain=bytelixir.com&sz=16) [Bytelixir](https://t.co/MNaVYiALR5), ![](https://www.google.com/s2/favicons?domain=passiveapp.com&sz=16) [PassiveApp](https://passiveapp.com/i/KWc0pl) and ![](https://www.google.com/s2/favicons?domain=t.me&sz=16) [Peer2Profit](https://t.me/peer2profit_app_bot?start=163956712261b9cf129932a)  support proxies in dashboard. You can add your proxies directly in website dashboard instead of running applications. 
+**<ins>Note:</ins>** ![](https://www.google.com/s2/favicons?domain=netyield.io.io&sz=16) [NetYield](https://netyield.io/register?ref=GVIZRXW), ![](https://www.google.com/s2/favicons?domain=bytelixir.com&sz=16) [Bytelixir](https://t.co/MNaVYiALR5), ![](https://www.google.com/s2/favicons?domain=passiveapp.com&sz=16) [PassiveApp](https://passiveapp.com/i/KWc0pl) and ![](https://www.google.com/s2/favicons?domain=t.me&sz=16) [Peer2Profit](https://t.me/peer2profit_app_bot?start=163956712261b9cf129932a)  support proxies in dashboard. You can add your proxies directly in website dashboard instead of running applications. 
 
 
 ## :grey_question: FAQ
