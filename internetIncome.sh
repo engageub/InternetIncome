@@ -2027,9 +2027,9 @@ start_containers() {
   # Starting Honeygain Pot container
   if [[ $HONEYGAIN_EMAIL && $HONEYGAIN_PASSWORD && "$HONEYGAIN_POT" = true ]]; then
     if [ "$container_pulled" = false ]; then
-      sudo docker pull xterna/honeygain-pot:latest
-      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN -e EMAIL=$HONEYGAIN_EMAIL -e PASSWORD=$HONEYGAIN_PASSWORD xterna/honeygain-pot:latest)
-      execute_docker_command "HoneygainPot" "honeygainpot$UNIQUE_ID$i" "xterna/honeygain-pot:latest" "${docker_parameters[@]}"
+      sudo docker pull ghcr.io/xterna/honeygain-pot:latest
+      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN -e EMAIL=$HONEYGAIN_EMAIL -e PASSWORD=$HONEYGAIN_PASSWORD ghcr.io/xterna/honeygain-pot:latest)
+      execute_docker_command "HoneygainPot" "honeygainpot$UNIQUE_ID$i" "ghcr.io/xterna/honeygain-pot:latest" "${docker_parameters[@]}"
     fi
   fi
 
