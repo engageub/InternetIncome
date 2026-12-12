@@ -76,6 +76,7 @@ networks_file="networks.txt"
 process_id_file="process.pid"
 properties_file="properties.conf"
 proxies_file="proxies.txt"
+proxybasexyz_proxies_file="proxybasexyz_proxies.txt"
 proxyrack_file="proxyrack.txt"
 restart_file="restart.sh"
 subnets_file="subnets.txt"
@@ -86,7 +87,7 @@ vpns_file="vpns.txt"
 
 # Arrays
 required_files=($banner_file $generate_device_ids_file $properties_file $restart_file)
-files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $dnscrypt_file $dnscrypt_tar_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hickory_dns_apk_file $hickory_dns_config_file $idlepay_proxies_file $iptables_apk_file $libgcc_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
+files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $dnscrypt_file $dnscrypt_tar_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hickory_dns_apk_file $hickory_dns_config_file $idlepay_proxies_file $iptables_apk_file $libgcc_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
 folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data)
 back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $proxybasexyz_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
@@ -885,7 +886,7 @@ is_tun_required() {
   [[ $TRAFFMONETIZER_TOKEN ]] && return 0
   [[ $UR_AUTH_TOKEN && "$UR_NETWORK_PROXY_MODE" != true ]] && return 0
   [[ $IDLEPAY_KEY && "$IDLEPAY_PROXY_MODE" != true ]] && return 0
-  [[ "$PROXYBASEXYZ_MNEMONIC" && "$PROXYBASEXYZ_PROXY_MODE" != true ]] && return 0
+  [[ $PROXYBASEXYZ_MNEMONIC && "$PROXYBASEXYZ_PROXY_MODE" != true ]] && return 0
   [[ $GRASS_EMAIL && $GRASS_PASSWORD ]] && return 0
   [[ $GRADIENT_EMAIL && $GRADIENT_PASSWORD ]] && return 0
   [[ $EARN_FM_API && "$USE_EARN_FM_FLEETSHARE" != true ]] && return 0
@@ -1752,31 +1753,43 @@ start_containers() {
 
   # Starting ProxyBase XYZ container
   if [[ $PROXYBASEXYZ_MNEMONIC ]]; then
-    # Pull once per run: container_pulled is set to true at the end of start_containers
     if [ "$container_pulled" = false ]; then
       sudo docker pull ghcr.io/proxybasehq/proxybase-cli:latest
     fi
-    # Proxy mode: one container for all upstreams in proxies.txt, started only from the global call
     if [[ "$PROXYBASEXYZ_PROXY_MODE" = true && -z "$i" ]]; then
       if [ ! -f "$proxies_file" ]; then
         echo -e "${RED}Proxies file $proxies_file does not exist. Exiting..${NOCOLOUR}"
         exit 1
       fi
-      # Sell direct bandwidth only when both proxies and direct connection are enabled, like IdlePay
-      local PROXYBASEXYZ_NO_DIRECT="true"
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        line=$(echo "$line" | sed 's/\r//g; s/^[[:space:]]*//; s/[[:space:]]*$//')
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        if [[ "$line" != socks5://* ]]; then
+          # Print only the protocol so credentials are not shown on the console
+          if [[ "$line" == *://* ]]; then proto="${line%%://*}"; else proto="(none)"; fi
+          echo -e "${YELLOW}Skipping proxy with unsupported protocol '${proto}' for ProxyBase XYZ (only socks5 is supported).${NOCOLOUR}"
+          continue
+        fi
+        echo "${line#socks5://}" >> "$proxybasexyz_proxies_file"
+      done < "$proxies_file"
+      if [ ! -s "$proxybasexyz_proxies_file" ]; then
+        echo -e "${RED}No socks5 proxies found in $proxies_file for ProxyBase XYZ. Exiting..${NOCOLOUR}"
+        exit 1
+      fi
+      # Use the direct connection along with the proxies only if both are enabled
+      PROXYBASEXYZ_NO_DIRECT="true"
       if [[ "$USE_PROXIES" = true && "$USE_DIRECT_CONNECTION" = true ]]; then
         PROXYBASEXYZ_NO_DIRECT="false"
       fi
-      mkdir -p $PWD/$proxybasexyz_data_folder/proxies
-      sudo chmod -R 777 $PWD/$proxybasexyz_data_folder/proxies
-      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM -e MASTER_MNEMONIC="$PROXYBASEXYZ_MNEMONIC" -e PROXYBASE_HD_INDEX=0 -e PROXYBASE_NO_DIRECT="$PROXYBASEXYZ_NO_DIRECT" -e PROXYBASE_DIR=/data/proxybase --mount type=bind,source=$PWD/$proxybasexyz_data_folder/proxies,target=/data/proxybase --mount type=bind,source=$PWD/$proxies_file,target=/proxies.txt,readonly ghcr.io/proxybasehq/proxybase-cli:latest seller start --foreground --upstream-file /proxies.txt)
+      mkdir -p $PWD/$proxybasexyz_data_folder/data-proxy
+      sudo chmod -R 777 $PWD/$proxybasexyz_data_folder/data-proxy
+      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM -e MASTER_MNEMONIC="$PROXYBASEXYZ_MNEMONIC" -e PROXYBASE_HD_INDEX=0 -e PROXYBASE_NO_DIRECT="$PROXYBASEXYZ_NO_DIRECT" -e PROXYBASE_DIR=/data/proxybase --mount type=bind,source=$PWD/$proxybasexyz_data_folder/data-proxy,target=/data/proxybase --mount type=bind,source=$PWD/$proxybasexyz_proxies_file,target=/proxies.txt,readonly ghcr.io/proxybasehq/proxybase-cli:latest proxybase-cli seller start --upstream-file /proxies.txt)
       execute_docker_command "ProxyBase XYZ" "proxybasexyz$UNIQUE_ID" "ghcr.io/proxybasehq/proxybase-cli:latest" "${docker_parameters[@]}"
     fi
-    # Direct mode: one HD child wallet per instance, index taken from the instance number
     if [[ "$PROXYBASEXYZ_PROXY_MODE" != true ]]; then
       mkdir -p $PWD/$proxybasexyz_data_folder/data$i
       sudo chmod -R 777 $PWD/$proxybasexyz_data_folder/data$i
-      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN -e MASTER_MNEMONIC="$PROXYBASEXYZ_MNEMONIC" -e PROXYBASE_HD_INDEX=0 -e PROXYBASE_DIR=/data/proxybase --mount type=bind,source=$PWD/$proxybasexyz_data_folder/data$i,target=/data/proxybase ghcr.io/proxybasehq/proxybase-cli:latest seller start --foreground)
+      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN -e MASTER_MNEMONIC="$PROXYBASEXYZ_MNEMONIC" -e PROXYBASE_HD_INDEX=0 -e PROXYBASE_NO_DIRECT=false -e PROXYBASE_DIR=/data/proxybase --mount type=bind,source=$PWD/$proxybasexyz_data_folder/data$i,target=/data/proxybase ghcr.io/proxybasehq/proxybase-cli:latest)
       execute_docker_command "ProxyBase XYZ" "proxybasexyz$UNIQUE_ID$i" "ghcr.io/proxybasehq/proxybase-cli:latest" "${docker_parameters[@]}"
     fi
   fi
