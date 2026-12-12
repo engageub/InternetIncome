@@ -866,7 +866,7 @@ is_hostname_enabled() {
 # Check if proxy mode is enabled
 is_proxy_mode_enabled() {
   [[ $IDLEPAY_KEY && "$IDLEPAY_PROXY_MODE" = true ]] && return 0
-  [[ "$PROXYBASEXYZ_MNEMONIC" = true && "$PROXYBASEXYZ_PROXY_MODE" = true ]] && return 0
+  [[ $PROXYBASEXYZ_MNEMONIC && "$PROXYBASEXYZ_PROXY_MODE" = true ]] && return 0
   [[ $UR_AUTH_TOKEN && "$UR_NETWORK_PROXY_MODE" = true ]] && return 0
   [[ $EARN_FM_API && "$USE_EARN_FM_FLEETSHARE" = true ]] && return 0
   return 1
@@ -885,7 +885,7 @@ is_tun_required() {
   [[ $TRAFFMONETIZER_TOKEN ]] && return 0
   [[ $UR_AUTH_TOKEN && "$UR_NETWORK_PROXY_MODE" != true ]] && return 0
   [[ $IDLEPAY_KEY && "$IDLEPAY_PROXY_MODE" != true ]] && return 0
-  [[ "$PROXYBASEXYZ_MNEMONIC" = true && "$PROXYBASEXYZ_PROXY_MODE" != true ]] && return 0
+  [[ "$PROXYBASEXYZ_MNEMONIC" && "$PROXYBASEXYZ_PROXY_MODE" != true ]] && return 0
   [[ $GRASS_EMAIL && $GRASS_PASSWORD ]] && return 0
   [[ $GRADIENT_EMAIL && $GRADIENT_PASSWORD ]] && return 0
   [[ $EARN_FM_API && "$USE_EARN_FM_FLEETSHARE" != true ]] && return 0
