@@ -114,7 +114,7 @@ third_octet=32
 ALPINE_VERSION="3.24"
 DNSCRYPT_VERSION="2.1.21"
 GLUETUN_VERSION="v3.37.0"
-HEVSOCKS_VERSION="2.20.0"
+HEVSOCKS_VERSION="2.21.0"
 TUN2PROXY_VERSION="v0.8.7"
 TUN2SOCKS_VERSION="v2.7.0"
 
@@ -2311,7 +2311,7 @@ PROXIES_FILE=/root/proxies.txt
 T2S=/usr/local/bin/tun2socks
 T2S_VER=v2.7.0
 HEV=/usr/local/bin/hev-socks5-tunnel
-HEV_VER=2.20.0
+HEV_VER=2.21.0
 DNSCRYPT=/usr/bin/dnscrypt-proxy
 DNSCRYPT_CFG=/etc/dnscrypt/dnscrypt-proxy.toml
 IPS_FILE=/etc/fleet/ips.txt
