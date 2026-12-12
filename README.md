@@ -28,6 +28,7 @@ File Internet Crime Complaints World Wide here: https://www.ic3.gov/
 | App Name | Residential/Home ISP | Datacenter/Hosting/VPS |Limit per Account|Devices per IP| Payment|
 |  :--- |  :---: |  :---: | :---: | :---: | :---: |
 | ![](https://www.google.com/s2/favicons?domain=idlepay.io&sz=16) [IdlePay](https://idlepay.io/?ref=73396229)  | :heavy_check_mark:	  | :heavy_check_mark: | No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
+| ![](https://www.google.com/s2/favicons?domain=proxybase.xyz&sz=16) [ProxybaseXYZ](https://proxybase.xyz/console?ref=internet_income)  | :heavy_check_mark:	  | :heavy_check_mark: | No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
 | ![](https://www.google.com/s2/favicons?domain=bandwidth-sharing.com&sz=16) [Bandwidth Sharing](https://bandwidth-sharing.com/signup/?ref=2WYRQB6Y)  | :heavy_check_mark:	  | :x: | 5 |1| 🎁 Giftcard |
 | ![](https://www.google.com/s2/favicons?domain=netyield.io&sz=16) [NetYield](https://netyield.io/register?ref=GVIZRXW)  | :heavy_check_mark:	  | :heavy_check_mark: | No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
 | ![](https://www.google.com/s2/favicons?domain=antgain.app&sz=16) [AntGain](https://t.co/0phceMTJhF)  | :heavy_check_mark:	  | :heavy_check_mark: | No limit|1| ![](https://www.google.com/s2/favicons?domain=bitcoin.org&sz=16) Crypto |
