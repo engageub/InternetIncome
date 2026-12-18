@@ -1243,7 +1243,7 @@ start_containers() {
       fi
     fi
     check_container_exists proxylite$UNIQUE_ID$i proxylite/proxyservice:latest
-    if CONTAINER_ID=$(sudo docker run -d $WATCH_TOWER_LABEL --name proxylite$UNIQUE_ID$i --platform=linux/amd64 $NETWORK_TUN $LOGS_PARAM $DNS_VOLUME  -e USER_ID=$PROXYLITE_USER_ID --restart=always proxylite/proxyservice:latest); then
+    if CONTAINER_ID=$(sudo docker run -d $WATCH_TOWER_LABEL --name proxylite$UNIQUE_ID$i $NETWORK_TUN $LOGS_PARAM $DNS_VOLUME -e USER_ID=$PROXYLITE_USER_ID --restart=always proxylite/proxyservice:latest); then
       echo -e "${GREEN}Container proxylite$UNIQUE_ID$i started successfully.${NOCOLOUR}"
     else
       echo -e "${RED}Failed to start container for Proxylite. Exiting..${NOCOLOUR}"
