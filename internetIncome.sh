@@ -113,7 +113,7 @@ second_octet=168
 third_octet=32
 
 # Versions
-ALPINE_VERSION="3.24"
+ALPINE_VERSION="3.25"
 DNSCRYPT_VERSION="2.1.22"
 GLUETUN_VERSION="v3.37.0"
 HEVSOCKS_VERSION="2.21.0"
@@ -717,7 +717,7 @@ download_hickory_dns() {
   BASE_URL_MAIN="${ALPINE_MIRROR_MAIN}/${HICKORY_ARCH}"
   BASE_URL_COMMUNITY="${ALPINE_MIRROR_COMMUNITY}/${HICKORY_ARCH}"
   echo -e "${YELLOW}Downloading libgcc apk for ${HICKORY_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$libgcc_apk_file" "${BASE_URL_MAIN}/libgcc-15.2.0-r5.apk"
+  wget "${WGET_OPTS[@]}" -O "$libgcc_apk_file" "${BASE_URL_MAIN}/libgcc-15.2.0-r9.apk"
   if [ $? -ne 0 ] || [ ! -s "$libgcc_apk_file" ]; then
     echo -e "${RED}There is a problem downloading libgcc. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
@@ -759,7 +759,7 @@ download_iptables() {
     exit 1
   fi
   echo -e "${YELLOW}Downloading libnftnl apk for ${IPTABLES_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$libnftnl_apk_file" "${BASE_URL}/libnftnl-1.3.1-r0.apk"
+  wget "${WGET_OPTS[@]}" -O "$libnftnl_apk_file" "${BASE_URL}/libnftnl-1.3.2-r0.apk"
   if [ $? -ne 0 ] || [ ! -s "$libnftnl_apk_file" ]; then
     echo -e "${RED}There is a problem downloading libnftnl. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
@@ -1128,7 +1128,7 @@ start_containers() {
             create_dnscrypt_config
           fi
         else
-          if [[ ! -f $hickory_dns_apk_file && "$proxy" == socks5://* ]]; then
+          if [[ ! -f $hickory_dns_apk_file ]]; then
             download_hickory_dns
           fi
           if [ ! -f $hickory_dns_config_file ]; then
