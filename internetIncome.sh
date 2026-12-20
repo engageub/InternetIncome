@@ -633,25 +633,25 @@ zone_type = "External"
 [zones.stores]
 type = "forward"
 [[zones.stores.name_servers]]
-ip = "1.1.1.1"
+ip = "8.8.4.4"
 [[zones.stores.name_servers.connections]]
-port = 53
-protocol = { type = "tcp" }
-[[zones.stores.name_servers]]
-ip = "1.0.0.1"
-[[zones.stores.name_servers.connections]]
-port = 53
-protocol = { type = "tcp" }
+port = 443
+protocol = { type = "https", server_name = "8.8.4.4", path = "/dns-query" }
 [[zones.stores.name_servers]]
 ip = "8.8.8.8"
 [[zones.stores.name_servers.connections]]
-port = 53
-protocol = { type = "tcp" }
+port = 443
+protocol = { type = "https", server_name = "8.8.8.8", path = "/dns-query" }
 [[zones.stores.name_servers]]
-ip = "8.8.4.4"
+ip = "1.1.1.1"
 [[zones.stores.name_servers.connections]]
-port = 53
-protocol = { type = "tcp" }
+port = 443
+protocol = { type = "https", server_name = "1.1.1.1", path = "/dns-query" }
+[[zones.stores.name_servers]]
+ip = "1.0.0.1"
+[[zones.stores.name_servers.connections]]
+port = 443
+protocol = { type = "https", server_name = "1.0.0.1", path = "/dns-query" }
 EOF
 }
 
