@@ -117,7 +117,7 @@ ALPINE_VERSION="3.24"
 DNSCRYPT_VERSION="2.1.22"
 GLUETUN_VERSION="v3.37.0"
 HEVSOCKS_VERSION="2.21.0"
-TUN2PROXY_VERSION="v0.8.8"
+TUN2PROXY_VERSION="v0.8.10"
 TUN2SOCKS_VERSION="v2.7.0"
 
 # Images that never take part in the direct-connection check (name check only)
