@@ -723,7 +723,7 @@ download_hickory_dns() {
     exit 1
   fi
   echo -e "${YELLOW}Downloading hickory-dns apk for ${HICKORY_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$hickory_dns_apk_file" "${BASE_URL_COMMUNITY}/hickory-dns-0.26.1-r0.apk"
+  wget "${WGET_OPTS[@]}" -O "$hickory_dns_apk_file" "${BASE_URL_COMMUNITY}/hickory-dns-0.26.4-r0.apk"
   if [ $? -ne 0 ] || [ ! -s "$hickory_dns_apk_file" ]; then
     echo -e "${RED}There is a problem downloading hickory-dns. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
