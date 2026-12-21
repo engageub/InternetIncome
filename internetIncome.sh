@@ -1818,9 +1818,6 @@ start_containers() {
           if [[ "$line" == http://* || "$line" == socks5://* ]]; then
             # Remove the protocol, keep the rest (credentials, host, port) untouched
             echo "${line#*://}" >> "$idlepay_proxies_file"
-          else
-            # Print only the protocol so credentials are not leaked to the console
-            echo -e "${YELLOW}Skipping proxy with unsupported protocol '${line%%://*}' for IdlePay (only http and socks5 are supported).${NOCOLOUR}"
           fi
         done < "$proxies_file"
         if [ ! -s "$idlepay_proxies_file" ]; then
@@ -1868,7 +1865,6 @@ start_containers() {
         if [[ "$line" != socks5://* ]]; then
           # Print only the protocol so credentials are not shown on the console
           if [[ "$line" == *://* ]]; then proto="${line%%://*}"; else proto="(none)"; fi
-          echo -e "${YELLOW}Skipping proxy with unsupported protocol '${proto}' for ProxyBase XYZ (only socks5 is supported).${NOCOLOUR}"
           continue
         fi
         echo "${line#socks5://}" >> "$proxybasexyz_proxies_file"
@@ -1906,7 +1902,7 @@ start_containers() {
       # Reference: https://ur.io/docs-md/api.md — "Get a JWT from an auth code"
       if [ ! -f "$PWD/$urnetwork_data_folder/data/.urnetwork/jwt" ]; then
         echo -e "${YELLOW}Authenticating with URnetwork API..${NOCOLOUR}"
-        API_RESPONSE=$(sudo docker run --rm docker:cli sh -c "wget -qO- --header='Content-Type: application/json' --post-data='{\"auth_code\": \"$UR_AUTH_TOKEN\"}' https://api.bringyour.com/auth/code-login")
+        API_RESPONSE=$(sudo docker run --rm $DNS_VOLUME docker:cli sh -c "wget -qO- --header='Content-Type: application/json' --post-data='{\"auth_code\": \"$UR_AUTH_TOKEN\"}' https://api.bringyour.com/auth/code-login")
         if command -v jq >/dev/null 2>&1; then
           UR_JWT=$(echo "$API_RESPONSE" | jq -r '.by_jwt // empty')
         else
