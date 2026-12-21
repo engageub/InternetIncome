@@ -65,6 +65,8 @@ firefox_profile_zipfile="firefoxprofiledata.zip"
 generate_device_ids_file="generateDeviceIds.sh"
 hickory_dns_apk_file="hickory-dns.apk"
 hickory_dns_config_file="hickory-dns-config.toml"
+hickory_dns_cloudflare_config_file="hickory-dns-config-cloudflare.toml"
+hickory_dns_google_config_file="hickory-dns-config-google.toml"
 idlepay_proxies_file="idlepay_proxies.txt"
 iptables_apk_file="iptables.apk"
 libgcc_apk_file="libgcc.apk"
@@ -87,7 +89,7 @@ vpns_file="vpns.txt"
 
 # Arrays
 required_files=($banner_file $generate_device_ids_file $properties_file $restart_file)
-files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $dnscrypt_file $dnscrypt_tar_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hickory_dns_apk_file $hickory_dns_config_file $idlepay_proxies_file $iptables_apk_file $libgcc_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
+files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $dnscrypt_file $dnscrypt_tar_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hickory_dns_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libgcc_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
 folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data)
 back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $proxybasexyz_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
@@ -622,6 +624,48 @@ block_ipv6 = true
 EOF
 }
 
+# Create two Hickory DNS DoH configs: Google on 127.0.0.1:55 and Cloudflare on 127.0.0.1:56
+create_hickory_dns_separate_config() {
+  cat > "$hickory_dns_google_config_file" <<-EOF
+listen_addrs_ipv4 = ["127.0.0.1"]
+listen_port = 55
+[[zones]]
+zone = "."
+zone_type = "External"
+[zones.stores]
+type = "forward"
+[[zones.stores.name_servers]]
+ip = "8.8.4.4"
+[[zones.stores.name_servers.connections]]
+port = 443
+protocol = { type = "https", server_name = "8.8.4.4", path = "/dns-query" }
+[[zones.stores.name_servers]]
+ip = "8.8.8.8"
+[[zones.stores.name_servers.connections]]
+port = 443
+protocol = { type = "https", server_name = "8.8.8.8", path = "/dns-query" }
+EOF
+  cat > "$hickory_dns_cloudflare_config_file" <<-EOF
+listen_addrs_ipv4 = ["127.0.0.1"]
+listen_port = 56
+[[zones]]
+zone = "."
+zone_type = "External"
+[zones.stores]
+type = "forward"
+[[zones.stores.name_servers]]
+ip = "1.1.1.1"
+[[zones.stores.name_servers.connections]]
+port = 443
+protocol = { type = "https", server_name = "1.1.1.1", path = "/dns-query" }
+[[zones.stores.name_servers]]
+ip = "1.0.0.1"
+[[zones.stores.name_servers.connections]]
+port = 443
+protocol = { type = "https", server_name = "1.0.0.1", path = "/dns-query" }
+EOF
+}
+
 # Create Hickory DNS config
 create_hickory_dns_config() {
   cat > "$hickory_dns_config_file" <<-EOF
@@ -1131,7 +1175,11 @@ start_containers() {
           if [[ ! -f $hickory_dns_apk_file ]]; then
             download_hickory_dns
           fi
-          if [ ! -f $hickory_dns_config_file ]; then
+          if [ "$USE_SEPARATE_DNS" = true ]; then
+            if [ ! -f $hickory_dns_google_config_file ] || [ ! -f $hickory_dns_cloudflare_config_file ]; then
+              create_hickory_dns_separate_config
+            fi
+          elif [ ! -f $hickory_dns_config_file ]; then
             create_hickory_dns_config
           fi
         fi
@@ -1154,8 +1202,16 @@ start_containers() {
             EXTRA_COMMANDS='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;chmod +x /proxy-dns/dnscrypt-proxy; /proxy-dns/dnscrypt-proxy -config /proxy-dns/dns-config.toml &'
           fi
         else
-          doh_volume="--mount type=bind,source=$PWD/hickory-dns-config.toml,target=/proxy-dns/hickory-dns-config.toml --mount type=bind,source=$PWD/libgcc.apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/hickory-dns.apk,target=/iptables/hickory-dns.apk"
-          EXTRA_COMMANDS='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;apk add --allow-untrusted --no-network /iptables/libgcc.apk; apk add --allow-untrusted --no-network /iptables/hickory-dns.apk;RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config.toml &'
+          if [ "$USE_SEPARATE_DNS" = true ]; then
+            # Redirect only the listed destination IPs; every other DNS destination is left untouched
+            HICKORY_RULES="iptables -t nat -A OUTPUT -p udp -d 8.8.8.8,8.8.4.4 --dport 53 -j DNAT --to-destination 127.0.0.1:55 && iptables -t nat -A OUTPUT -p udp -d 1.1.1.1,1.0.0.1 --dport 53 -j DNAT --to-destination 127.0.0.1:56"
+            HICKORY_START="apk add --allow-untrusted --no-network /iptables/libgcc.apk && apk add --allow-untrusted --no-network /iptables/hickory-dns.apk && (RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config-google.toml &) && (RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config-cloudflare.toml &)"
+            doh_volume="--mount type=bind,source=$PWD/$hickory_dns_google_config_file,target=/proxy-dns/hickory-dns-config-google.toml --mount type=bind,source=$PWD/$hickory_dns_cloudflare_config_file,target=/proxy-dns/hickory-dns-config-cloudflare.toml --mount type=bind,source=$PWD/libgcc.apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/hickory-dns.apk,target=/iptables/hickory-dns.apk"
+            EXTRA_COMMANDS="${HICKORY_RULES//&&/;};${HICKORY_START}"
+          else
+            doh_volume="--mount type=bind,source=$PWD/hickory-dns-config.toml,target=/proxy-dns/hickory-dns-config.toml --mount type=bind,source=$PWD/libgcc.apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/hickory-dns.apk,target=/iptables/hickory-dns.apk"
+            EXTRA_COMMANDS='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;apk add --allow-untrusted --no-network /iptables/libgcc.apk; apk add --allow-untrusted --no-network /iptables/hickory-dns.apk;RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config.toml &'
+          fi
         fi
       else
         TUN_DNS_VOLUME="$DNS_VOLUME"
@@ -1228,8 +1284,9 @@ start_containers() {
           HEV_CMD='need_install=0; for p in libmnl libnftnl iptables; do apk info -e "$p" >/dev/null 2>&1 || need_install=1; done; if [ "$need_install" = 1 ]; then saved_route="$(ip route show default)"; ip link set eth0 down; for p in libmnl libnftnl iptables; do apk info -e "$p" >/dev/null 2>&1 || apk add --allow-untrusted --no-network "/iptables/$p.apk" || exit 1; done; ip link set eth0 up; ip route replace $saved_route; fi && '"$DNSCRYPT_RULES"' && '"$DNSCRYPT_START"' && /entrypoint.sh'
           docker_parameters=($HOST_NAME $LOGS_PARAM $TUN_DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $CUSTOM_NETWORK -e LOG_LEVEL=$TUN_LOG_PARAM --mount type=bind,source=/dev/net/tun,target=/dev/net/tun --mount type=bind,source=$PWD/iptables.apk,target=/iptables/iptables.apk --mount type=bind,source=$PWD/libmnl.apk,target=/iptables/libmnl.apk --mount type=bind,source=$PWD/libnftnl.apk,target=/iptables/libnftnl.apk $doh_volume --cap-add=NET_ADMIN $combined_ports -e SOCKS5_ADDR="$SOCKS_ADDR" -e SOCKS5_PORT="$SOCKS_PORT" -e SOCKS5_USERNAME="$SOCKS_USER" -e SOCKS5_PASSWORD="$SOCKS_PASS" -e ICMP='reply' --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --no-healthcheck --entrypoint sh ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION -c "$HEV_CMD")
         else
-          doh_volume="--mount type=bind,source=$PWD/hickory-dns-config.toml,target=/proxy-dns/hickory-dns-config.toml"
-          docker_parameters=($HOST_NAME $LOGS_PARAM $TUN_DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $CUSTOM_NETWORK -e LOG_LEVEL=$TUN_LOG_PARAM --mount type=bind,source=/dev/net/tun,target=/dev/net/tun --mount type=bind,source=$PWD/iptables.apk,target=/iptables/iptables.apk --mount type=bind,source=$PWD/libmnl.apk,target=/iptables/libmnl.apk --mount type=bind,source=$PWD/libnftnl.apk,target=/iptables/libnftnl.apk --mount type=bind,source=$PWD/libgcc.apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/hickory-dns.apk,target=/iptables/hickory-dns.apk $doh_volume --cap-add=NET_ADMIN $combined_ports -e SOCKS5_ADDR="$SOCKS_ADDR" -e SOCKS5_PORT="$SOCKS_PORT" -e SOCKS5_USERNAME="$SOCKS_USER" -e SOCKS5_PASSWORD="$SOCKS_PASS" -e ICMP='reply' --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --no-healthcheck --entrypoint sh ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION -c 'need_install=0; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || need_install=1; done; if [ "$need_install" = 1 ]; then saved_route="$(ip route show default)"; ip link set eth0 down; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || apk add --allow-untrusted --no-network "/iptables/$p.apk" || exit 1; done; ip link set eth0 up; ip route replace $saved_route; fi && iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 && iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 && (RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config.toml &) && /entrypoint.sh')
+          # doh_volume, HICKORY_RULES and HICKORY_START are prepared above (single or separate DNS instances)
+          HEV_CMD='need_install=0; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || need_install=1; done; if [ "$need_install" = 1 ]; then saved_route="$(ip route show default)"; ip link set eth0 down; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || apk add --allow-untrusted --no-network "/iptables/$p.apk" || exit 1; done; ip link set eth0 up; ip route replace $saved_route; fi && '"$HICKORY_RULES"' && '"$HICKORY_START"' && /entrypoint.sh'
+          docker_parameters=($HOST_NAME $LOGS_PARAM $TUN_DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $CUSTOM_NETWORK -e LOG_LEVEL=$TUN_LOG_PARAM --mount type=bind,source=/dev/net/tun,target=/dev/net/tun --mount type=bind,source=$PWD/iptables.apk,target=/iptables/iptables.apk --mount type=bind,source=$PWD/libmnl.apk,target=/iptables/libmnl.apk --mount type=bind,source=$PWD/libnftnl.apk,target=/iptables/libnftnl.apk --mount type=bind,source=$PWD/libgcc.apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/hickory-dns.apk,target=/iptables/hickory-dns.apk $doh_volume --cap-add=NET_ADMIN $combined_ports -e SOCKS5_ADDR="$SOCKS_ADDR" -e SOCKS5_PORT="$SOCKS_PORT" -e SOCKS5_USERNAME="$SOCKS_USER" -e SOCKS5_PASSWORD="$SOCKS_PASS" -e ICMP='reply' --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --no-healthcheck --entrypoint sh ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION -c "$HEV_CMD")
         fi
         execute_docker_command "Proxy" "tun$UNIQUE_ID$i" "ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION" "${docker_parameters[@]}"
       else
