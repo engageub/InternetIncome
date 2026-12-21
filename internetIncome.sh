@@ -251,14 +251,15 @@ check_network_exists() {
 }
 
 # Check if a container with name already exists
-# Usage: check_container_exists <container_name> [image]
-# If image is given, any running container on the default bridge network (direct connection)
-# using that image, whatever its name or whoever started it, is listed and deleted only after confirmation.
-# Containers started by the current run are ignored. Without image, only the name check is done.
-# Each image is checked and asked about only once per run, whatever the answer.
+# Usage: check_container_exists <container_name> [image] [has_network_flag]
+# If image is given AND has_network_flag is not "true", any running container on the
+# default bridge network using that image is listed and deleted only after confirmation.
+# If the new container has any --network flag (container:, multi, net, none, host, bridge),
+# the direct-connection scan is skipped entirely.
 check_container_exists() {
   local container_name="$1"
   local image="$2"
+  local has_network_flag="${3:-false}"
 
   # Validate input
   if [ -z "$container_name" ]; then
@@ -270,8 +271,9 @@ check_container_exists() {
     echo -e "${RED}A container with name $container_name already exists. Exiting..${NOCOLOUR}"
     exit 1
   fi
-  # Collect all existing direct-connection (bridge) containers of the image, list them together and ask once before deleting
-  if [ -n "$image" ] && [[ -z "${checked_images[$image]}" ]]; then
+  # Only scan for existing direct-connection containers when the NEW container
+  # is started without any --network flag (i.e. Docker's default bridge).
+  if [ "$has_network_flag" != true ] && [ -n "$image" ] && [[ -z "${checked_images[$image]}" ]]; then
     # Remember the image so the prompt is not shown again for the next containers of the same image
     checked_images["$image"]=1
     local matched_names=()
@@ -910,7 +912,17 @@ execute_docker_command() {
       break
     fi
   done
-  check_container_exists "$container_name" "$check_image"
+  # True if the docker run parameters contain any --network flag.
+  # Only containers started without --network use Docker's default bridge.
+  local has_network_flag=false
+  local param
+  for param in "${container_parameters[@]:3}"; do
+    if [[ "$param" == --network* ]]; then
+      has_network_flag=true
+      break
+    fi
+  done
+  check_container_exists "$container_name" "$check_image" "$has_network_flag"
   if [[ "$app_name" == "VPN" ]]; then
     CONTAINER_ID=$(eval "sudo docker run $DOCKER_INIT -d --name $container_name --restart=always ${container_parameters[@]:3}")
   else
