@@ -1172,7 +1172,7 @@ start_containers() {
             create_dnscrypt_config
           fi
         else
-          if [[ ! -f $hickory_dns_apk_file ]]; then
+          if [[ ! -f $hickory_dns_apk_file || ! -f $libgcc_apk_file ]]; then
             download_hickory_dns
           fi
           if [ "$USE_SEPARATE_DNS" = true ]; then
@@ -1202,16 +1202,21 @@ start_containers() {
             EXTRA_COMMANDS='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;chmod +x /proxy-dns/dnscrypt-proxy; /proxy-dns/dnscrypt-proxy -config /proxy-dns/dns-config.toml &'
           fi
         else
+          # libgcc may already exist in the image, so its install is allowed to fail; hickory-dns itself must install
+          HICKORY_INSTALL='(apk add --allow-untrusted --no-network /iptables/libgcc.apk >/dev/null 2>&1 || true) && apk add --allow-untrusted --no-network /iptables/hickory-dns.apk'
+          hickory_apk_mounts="--mount type=bind,source=$PWD/$libgcc_apk_file,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/$hickory_dns_apk_file,target=/iptables/hickory-dns.apk"
           if [ "$USE_SEPARATE_DNS" = true ]; then
             # Redirect only the listed destination IPs; every other DNS destination is left untouched
             HICKORY_RULES="iptables -t nat -A OUTPUT -p udp -d 8.8.8.8,8.8.4.4 --dport 53 -j DNAT --to-destination 127.0.0.1:55 && iptables -t nat -A OUTPUT -p udp -d 1.1.1.1,1.0.0.1 --dport 53 -j DNAT --to-destination 127.0.0.1:56"
-            HICKORY_START="apk add --allow-untrusted --no-network /iptables/libgcc.apk && apk add --allow-untrusted --no-network /iptables/hickory-dns.apk && (RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config-google.toml &) && (RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config-cloudflare.toml &)"
-            doh_volume="--mount type=bind,source=$PWD/$hickory_dns_google_config_file,target=/proxy-dns/hickory-dns-config-google.toml --mount type=bind,source=$PWD/$hickory_dns_cloudflare_config_file,target=/proxy-dns/hickory-dns-config-cloudflare.toml --mount type=bind,source=$PWD/libgcc.apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/hickory-dns.apk,target=/iptables/hickory-dns.apk"
-            EXTRA_COMMANDS="${HICKORY_RULES//&&/;};${HICKORY_START}"
+            HICKORY_START="(RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config-google.toml &) && (RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config-cloudflare.toml &)"
+            doh_volume="--mount type=bind,source=$PWD/$hickory_dns_google_config_file,target=/proxy-dns/hickory-dns-config-google.toml --mount type=bind,source=$PWD/$hickory_dns_cloudflare_config_file,target=/proxy-dns/hickory-dns-config-cloudflare.toml $hickory_apk_mounts"
           else
-            doh_volume="--mount type=bind,source=$PWD/hickory-dns-config.toml,target=/proxy-dns/hickory-dns-config.toml --mount type=bind,source=$PWD/libgcc.apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/hickory-dns.apk,target=/iptables/hickory-dns.apk"
-            EXTRA_COMMANDS='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;apk add --allow-untrusted --no-network /iptables/libgcc.apk; apk add --allow-untrusted --no-network /iptables/hickory-dns.apk;RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config.toml &'
+            HICKORY_RULES='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 && iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53'
+            HICKORY_START='(RUST_LOG=off hickory-dns --config /proxy-dns/hickory-dns-config.toml &)'
+            doh_volume="--mount type=bind,source=$PWD/$hickory_dns_config_file,target=/proxy-dns/hickory-dns-config.toml $hickory_apk_mounts"
           fi
+          # tun2socks entrypoint runs these as ';' separated commands (hev installs the apks in its own loop, so it does not use HICKORY_INSTALL)
+          EXTRA_COMMANDS="${HICKORY_RULES//&&/;};${HICKORY_INSTALL//&&/;};${HICKORY_START//&&/;}"
         fi
       else
         TUN_DNS_VOLUME="$DNS_VOLUME"
