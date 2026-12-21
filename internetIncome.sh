@@ -736,6 +736,20 @@ download_dnscrypt() {
   rm -rf "$dnscrypt_tar_file" "${DNSCRYPT_DIR}"
 }
 
+# Find the newest apk of a package in an Alpine repo directory, so a rebuilt package never causes a 404.
+# The version part must start with a digit, so sub-packages such as -dev, -doc or -openrc are not matched.
+# Usage: find_apk_file <repo_dir_url> <regex>, where the regex is the package name, a dash and a digit, e.g. find_apk_file "$url" 'libgcc-[0-9]'
+find_apk_file() {
+  local base_url="$1" pattern="$2" listing apk_name
+  listing=$(wget "${WGET_OPTS[@]}" -O - "$base_url/" 2>/dev/null)
+  # The leading delimiter ("/, > or quote) anchors the name, so e.g. xlibgcc-15.2.0-r9.apk cannot match libgcc
+  apk_name=$(echo "$listing" | grep -oE "[\"'>/]${pattern}[0-9A-Za-z._]*-r[0-9]+\.apk" | sed 's/^.//' | sort -uV | tail -n 1)
+  if [[ -z "$apk_name" ]]; then
+    return 1
+  fi
+  echo "$apk_name"
+}
+
 # Download Hickory DNS file
 download_hickory_dns() {
   ALPINE_MIRROR_MAIN="https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main"
@@ -761,13 +775,23 @@ download_hickory_dns() {
   BASE_URL_MAIN="${ALPINE_MIRROR_MAIN}/${HICKORY_ARCH}"
   BASE_URL_COMMUNITY="${ALPINE_MIRROR_COMMUNITY}/${HICKORY_ARCH}"
   echo -e "${YELLOW}Downloading libgcc apk for ${HICKORY_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$libgcc_apk_file" "${BASE_URL_MAIN}/libgcc-15.2.0-r9.apk"
+  libgcc_apk_name=$(find_apk_file "$BASE_URL_MAIN" 'libgcc-[0-9]')
+  if [ -z "$libgcc_apk_name" ]; then
+    echo -e "${RED}Could not find libgcc in ${BASE_URL_MAIN}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  wget "${WGET_OPTS[@]}" -O "$libgcc_apk_file" "${BASE_URL_MAIN}/$libgcc_apk_name"
   if [ $? -ne 0 ] || [ ! -s "$libgcc_apk_file" ]; then
     echo -e "${RED}There is a problem downloading libgcc. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
   fi
   echo -e "${YELLOW}Downloading hickory-dns apk for ${HICKORY_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$hickory_dns_apk_file" "${BASE_URL_COMMUNITY}/hickory-dns-0.26.4-r0.apk"
+  hickory_apk_name=$(find_apk_file "$BASE_URL_COMMUNITY" 'hickory-dns-[0-9]')
+  if [ -z "$hickory_apk_name" ]; then
+    echo -e "${RED}Could not find hickory-dns in ${BASE_URL_COMMUNITY}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  wget "${WGET_OPTS[@]}" -O "$hickory_dns_apk_file" "${BASE_URL_COMMUNITY}/$hickory_apk_name"
   if [ $? -ne 0 ] || [ ! -s "$hickory_dns_apk_file" ]; then
     echo -e "${RED}There is a problem downloading hickory-dns. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
@@ -797,19 +821,34 @@ download_iptables() {
   esac
   BASE_URL="${ALPINE_MIRROR}/${IPTABLES_ARCH}"
   echo -e "${YELLOW}Downloading libmnl apk for ${IPTABLES_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$libmnl_apk_file" "${BASE_URL}/libmnl-1.0.5-r2.apk"
+  libmnl_apk_name=$(find_apk_file "$BASE_URL" 'libmnl-[0-9]')
+  if [ -z "$libmnl_apk_name" ]; then
+    echo -e "${RED}Could not find libmnl in ${BASE_URL}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  wget "${WGET_OPTS[@]}" -O "$libmnl_apk_file" "${BASE_URL}/$libmnl_apk_name"
   if [ $? -ne 0 ] || [ ! -s "$libmnl_apk_file" ]; then
     echo -e "${RED}There is a problem downloading libmnl. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
   fi
   echo -e "${YELLOW}Downloading libnftnl apk for ${IPTABLES_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$libnftnl_apk_file" "${BASE_URL}/libnftnl-1.3.2-r0.apk"
+  libnftnl_apk_name=$(find_apk_file "$BASE_URL" 'libnftnl-[0-9]')
+  if [ -z "$libnftnl_apk_name" ]; then
+    echo -e "${RED}Could not find libnftnl in ${BASE_URL}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  wget "${WGET_OPTS[@]}" -O "$libnftnl_apk_file" "${BASE_URL}/$libnftnl_apk_name"
   if [ $? -ne 0 ] || [ ! -s "$libnftnl_apk_file" ]; then
     echo -e "${RED}There is a problem downloading libnftnl. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
   fi
   echo -e "${YELLOW}Downloading iptables apk for ${IPTABLES_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$iptables_apk_file" "${BASE_URL}/iptables-1.8.13-r0.apk"
+  iptables_apk_name=$(find_apk_file "$BASE_URL" 'iptables-[0-9]')
+  if [ -z "$iptables_apk_name" ]; then
+    echo -e "${RED}Could not find iptables in ${BASE_URL}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  wget "${WGET_OPTS[@]}" -O "$iptables_apk_file" "${BASE_URL}/$iptables_apk_name"
   if [ $? -ne 0 ] || [ ! -s "$iptables_apk_file" ]; then
     echo -e "${RED}There is a problem downloading iptables. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     exit 1
