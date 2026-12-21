@@ -125,9 +125,13 @@ check_open_ports() {
 
 # Check if a container with name already exists
 # Usage: check_container_exists <container_name> [image]
-# If image is given, any running container on the default bridge network (direct connection)
-# using that image, whatever its name or whoever started it, is listed and deleted only after confirmation.
-# Containers started by the current run are ignored. Without image, only the name check is done.
+# If image is given AND NETWORK_TUN is empty (the new container has no
+# --network flag and runs on Docker's default bridge), any running container
+# on the default bridge network using that image is listed and deleted only
+# after confirmation. If NETWORK_TUN is set (--network=container:tun...), the
+# direct-connection scan is skipped because the new container is not a
+# direct-connection container. Containers started by the current run are
+# ignored. Without image, only the name check is done.
 check_container_exists() {
   local container_name="$1"
   local image="$2"
@@ -149,8 +153,9 @@ check_container_exists() {
     echo -e "${RED}A container with name $container_name already exists. Exiting..${NOCOLOUR}"
     exit 1
   fi
-  # Collect all existing direct-connection (bridge) containers of the image, list them together and ask once before deleting
-   if [ -n "$image" ] && [[ -z "${checked_images[$image]}" ]]; then
+  # Collect all existing direct-connection (bridge) containers of the image,
+  # but only when the new container has no --network flag (NETWORK_TUN is empty).
+  if [[ -z "$NETWORK_TUN" ]] && [ -n "$image" ] && [[ -z "${checked_images[$image]}" ]]; then
     # Remember the image so the prompt is not shown again for the next containers of the same image
     checked_images["$image"]=1
     local matched_names=()
@@ -897,8 +902,6 @@ start_containers() {
           [[ -z "$line" || "$line" == \#* ]] && continue
           if [[ "$line" == http://* || "$line" == socks5://* ]]; then
             echo "${line#*://}" >> "$idlepay_proxies_file"
-          else
-            echo -e "${YELLOW}Skipping proxy with unsupported protocol '${line%%://*}' for IdlePay (only http and socks5 are supported).${NOCOLOUR}"
           fi
         done < "$proxies_file"
         if [ ! -s "$idlepay_proxies_file" ]; then
@@ -1266,7 +1269,7 @@ start_containers() {
       # Reference: https://ur.io/docs-md/api.md — "Get a JWT from an auth code"
       if [ ! -f "$PWD/$urnetwork_data_folder/data/.urnetwork/jwt" ]; then
         echo -e "${YELLOW}Authenticating with URnetwork API..${NOCOLOUR}"
-        API_RESPONSE=$(sudo docker run --rm docker:cli sh -c "wget -qO- --header='Content-Type: application/json' --post-data='{\"auth_code\": \"$UR_AUTH_TOKEN\"}' https://api.bringyour.com/auth/code-login")
+        API_RESPONSE=$(sudo docker run --rm $DNS_VOLUME docker:cli sh -c "wget -qO- --header='Content-Type: application/json' --post-data='{\"auth_code\": \"$UR_AUTH_TOKEN\"}' https://api.bringyour.com/auth/code-login")
         if command -v jq >/dev/null 2>&1; then
           UR_JWT=$(echo "$API_RESPONSE" | jq -r '.by_jwt // empty')
         else
