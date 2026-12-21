@@ -96,6 +96,7 @@ back_up_files=($antgain_file $earnapp_file $proxyrack_file)
 restricted_ports=(1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95 101 102 103 104 109 110 111 113 115 117 119 123 135 137 139 143 161 179 389 427 465 512 513 514 515 526 530 531 532 540 548 554 556 563 587 601 636 993 995 1719 1720 1723 2049 3659 4045 5060 5061 6000 6566 6665 6666 6667 6668 6669 6697 10080)
 
 # Flags
+alpine_pulled=false
 container_pulled=false
 docker_in_docker_detected=false
 # Images already checked for existing direct-connection containers in this run (asked only once per image)
@@ -738,121 +739,57 @@ download_dnscrypt() {
   rm -rf "$dnscrypt_tar_file" "${DNSCRYPT_DIR}"
 }
 
-# Find the newest apk of a package in an Alpine repo directory, so a rebuilt package never causes a 404.
-# The version part must start with a digit, so sub-packages such as -dev, -doc or -openrc are not matched.
-# Usage: find_apk_file <repo_dir_url> <regex>, where the regex is the package name, a dash and a digit, e.g. find_apk_file "$url" 'libgcc-[0-9]'
-find_apk_file() {
-  local base_url="$1" pattern="$2" listing apk_name
-  listing=$(wget "${WGET_OPTS[@]}" -O - "$base_url/" 2>/dev/null)
-  # The leading delimiter ("/, > or quote) anchors the name, so e.g. xlibgcc-15.2.0-r9.apk cannot match libgcc
-  apk_name=$(echo "$listing" | grep -oE "[\"'>/]${pattern}[0-9A-Za-z._]*-r[0-9]+\.apk" | sed 's/^.//' | sort -uV | tail -n 1)
-  if [[ -z "$apk_name" ]]; then
+# Download apk files with the official Alpine image, so apk itself resolves the current file names
+# and a version bump on the mirror never causes a 404. The image runs on the host architecture,
+# the same one the tunnel containers use, and the files are copied to the current folder.
+# The helper container mounts the same resolver file used by the tunnel containers (via $DNS_VOLUME),
+# so DNS goes through the configured resolver instead of the host's.
+# Usage: download_apks <package:output_file> [<package:output_file> ...]
+download_apks() {
+  local alpine_image="alpine:${ALPINE_VERSION}"
+  if [ "$alpine_pulled" = false ]; then
+    sudo docker pull "$alpine_image"
+    if [ $? -ne 0 ]; then
+      echo -e "${RED}There is a problem pulling $alpine_image. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+      exit 1
+    fi
+    alpine_pulled=true
+  fi
+  # A fresh Alpine container has no package index, so update it before fetching
+  local spec package output_file fetch_cmd="set -e; apk update --quiet; mkdir -p /tmp/apks"
+  for spec in "$@"; do
+    package="${spec%%:*}"
+    output_file="${spec##*:}"
+    echo -e "${YELLOW}Downloading $package..${NOCOLOUR}"
+    # The digit after the dash keeps sub-packages such as -dev, -doc or -openrc out of the match
+    fetch_cmd+="; apk fetch --quiet -o /tmp/apks $package; cp /tmp/apks/$package-[0-9]*.apk /output/$output_file; chmod 644 /output/$output_file"
+  done
+  if ! sudo docker run --rm $DNS_VOLUME --mount type=bind,source=$PWD,target=/output "$alpine_image" sh -c "$fetch_cmd"; then
     return 1
   fi
-  echo "$apk_name"
+  for spec in "$@"; do
+    output_file="${spec##*:}"
+    if [ ! -s "$output_file" ]; then
+      return 1
+    fi
+  done
+  return 0
 }
 
 # Download Hickory DNS file
 download_hickory_dns() {
-  ALPINE_MIRROR_MAIN="https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main"
-  ALPINE_MIRROR_COMMUNITY="https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/community"
-  case "$CPU_ARCH" in
-    x86_64 | amd64)
-      HICKORY_ARCH="x86_64"
-      ;;
-    i686 | i386)
-      HICKORY_ARCH="x86"
-      ;;
-    armv7l | armv6l | armhf)
-      HICKORY_ARCH="armv7"
-      ;;
-    arm64 | aarch64)
-      HICKORY_ARCH="aarch64"
-      ;;
-    *)
-      echo -e "${RED}Unsupported architecture: $CPU_ARCH. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-      exit 1
-      ;;
-  esac
-  BASE_URL_MAIN="${ALPINE_MIRROR_MAIN}/${HICKORY_ARCH}"
-  BASE_URL_COMMUNITY="${ALPINE_MIRROR_COMMUNITY}/${HICKORY_ARCH}"
-  echo -e "${YELLOW}Downloading libgcc apk for ${HICKORY_ARCH}..${NOCOLOUR}"
-  libgcc_apk_name=$(find_apk_file "$BASE_URL_MAIN" 'libgcc-[0-9]')
-  if [ -z "$libgcc_apk_name" ]; then
-    echo -e "${RED}Could not find libgcc in ${BASE_URL_MAIN}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  wget "${WGET_OPTS[@]}" -O "$libgcc_apk_file" "${BASE_URL_MAIN}/$libgcc_apk_name"
-  if [ $? -ne 0 ] || [ ! -s "$libgcc_apk_file" ]; then
-    echo -e "${RED}There is a problem downloading libgcc. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  echo -e "${YELLOW}Downloading hickory-dns apk for ${HICKORY_ARCH}..${NOCOLOUR}"
-  hickory_apk_name=$(find_apk_file "$BASE_URL_COMMUNITY" 'hickory-dns-[0-9]')
-  if [ -z "$hickory_apk_name" ]; then
-    echo -e "${RED}Could not find hickory-dns in ${BASE_URL_COMMUNITY}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  wget "${WGET_OPTS[@]}" -O "$hickory_dns_apk_file" "${BASE_URL_COMMUNITY}/$hickory_apk_name"
-  if [ $? -ne 0 ] || [ ! -s "$hickory_dns_apk_file" ]; then
-    echo -e "${RED}There is a problem downloading hickory-dns. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+  if ! download_apks "libgcc:$libgcc_apk_file" "hickory-dns:$hickory_dns_apk_file"; then
+    echo -e "${RED}There is a problem downloading libgcc and hickory-dns. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    rm -f "$libgcc_apk_file" "$hickory_dns_apk_file"
     exit 1
   fi
 }
 
 # Download IPtables file
 download_iptables() {
-  ALPINE_MIRROR="https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main"
-  case "$CPU_ARCH" in
-    x86_64 | amd64)
-      IPTABLES_ARCH="x86_64"
-      ;;
-    i686 | i386)
-      IPTABLES_ARCH="x86"
-      ;;
-    armv7l | armv6l | armhf)
-      IPTABLES_ARCH="armv7"
-      ;;
-    arm64 | aarch64)
-      IPTABLES_ARCH="aarch64"
-      ;;
-    *)
-      echo -e "${RED}Unsupported architecture: $CPU_ARCH. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-      exit 1
-      ;;
-  esac
-  BASE_URL="${ALPINE_MIRROR}/${IPTABLES_ARCH}"
-  echo -e "${YELLOW}Downloading libmnl apk for ${IPTABLES_ARCH}..${NOCOLOUR}"
-  libmnl_apk_name=$(find_apk_file "$BASE_URL" 'libmnl-[0-9]')
-  if [ -z "$libmnl_apk_name" ]; then
-    echo -e "${RED}Could not find libmnl in ${BASE_URL}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  wget "${WGET_OPTS[@]}" -O "$libmnl_apk_file" "${BASE_URL}/$libmnl_apk_name"
-  if [ $? -ne 0 ] || [ ! -s "$libmnl_apk_file" ]; then
-    echo -e "${RED}There is a problem downloading libmnl. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  echo -e "${YELLOW}Downloading libnftnl apk for ${IPTABLES_ARCH}..${NOCOLOUR}"
-  libnftnl_apk_name=$(find_apk_file "$BASE_URL" 'libnftnl-[0-9]')
-  if [ -z "$libnftnl_apk_name" ]; then
-    echo -e "${RED}Could not find libnftnl in ${BASE_URL}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  wget "${WGET_OPTS[@]}" -O "$libnftnl_apk_file" "${BASE_URL}/$libnftnl_apk_name"
-  if [ $? -ne 0 ] || [ ! -s "$libnftnl_apk_file" ]; then
-    echo -e "${RED}There is a problem downloading libnftnl. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  echo -e "${YELLOW}Downloading iptables apk for ${IPTABLES_ARCH}..${NOCOLOUR}"
-  iptables_apk_name=$(find_apk_file "$BASE_URL" 'iptables-[0-9]')
-  if [ -z "$iptables_apk_name" ]; then
-    echo -e "${RED}Could not find iptables in ${BASE_URL}. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  wget "${WGET_OPTS[@]}" -O "$iptables_apk_file" "${BASE_URL}/$iptables_apk_name"
-  if [ $? -ne 0 ] || [ ! -s "$iptables_apk_file" ]; then
-    echo -e "${RED}There is a problem downloading iptables. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+  if ! download_apks "libmnl:$libmnl_apk_file" "libnftnl:$libnftnl_apk_file" "iptables:$iptables_apk_file"; then
+    echo -e "${RED}There is a problem downloading libmnl, libnftnl and iptables. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    rm -f "$libmnl_apk_file" "$libnftnl_apk_file" "$iptables_apk_file"
     exit 1
   fi
 }
