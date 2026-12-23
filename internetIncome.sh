@@ -55,21 +55,20 @@ dns_resolver_file="resolv.conf"
 dnscrypt_config_file="dns-config.toml"
 dnscrypt_google_config_file="dns-config-google.toml"
 dnscrypt_cloudflare_config_file="dns-config-cloudflare.toml"
-dnscrypt_file="dnscrypt-proxy"
-dnscrypt_tar_file="dnscrypt-proxy.tar.gz"
 earn_fm_config_file="earnfm_config.json"
 earnapp_file="earnapp.txt"
 ebesucher_file="ebesucher.txt"
 firefox_containers_file="firefoxcontainers.txt"
 firefox_profile_zipfile="firefoxprofiledata.zip"
 generate_device_ids_file="generateDeviceIds.sh"
-hickory_dns_apk_file="hickory-dns.apk"
+hev_dnscrypt_file="dnscrypt-proxy-hev"
+hev_hickory_dns_apk_file="hickory-dns-hev.apk"
+hev_libgcc_apk_file="libgcc-hev.apk"
 hickory_dns_config_file="hickory-dns-config.toml"
 hickory_dns_cloudflare_config_file="hickory-dns-config-cloudflare.toml"
 hickory_dns_google_config_file="hickory-dns-config-google.toml"
 idlepay_proxies_file="idlepay_proxies.txt"
 iptables_apk_file="iptables.apk"
-libgcc_apk_file="libgcc.apk"
 libmnl_apk_file="libmnl.apk"
 libnftnl_apk_file="libnftnl.apk"
 multi_ip_file="multi_ips.txt"
@@ -82,6 +81,9 @@ proxybasexyz_proxies_file="proxybasexyz_proxies.txt"
 proxyrack_file="proxyrack.txt"
 restart_file="restart.sh"
 subnets_file="subnets.txt"
+tun2socks_dnscrypt_file="dnscrypt-proxy-tun2socks"
+tun2socks_hickory_dns_apk_file="hickory-dns-tun2socks.apk"
+tun2socks_libgcc_apk_file="libgcc-tun2socks.apk"
 uprock_file="uprock.txt"
 ur_data_proxies_file="$urnetwork_data_folder/data-proxy/.urnetwork/proxy"
 ur_proxies_file="ur_proxies.txt"
@@ -89,14 +91,13 @@ vpns_file="vpns.txt"
 
 # Arrays
 required_files=($banner_file $generate_device_ids_file $properties_file $restart_file)
-files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $dnscrypt_file $dnscrypt_tar_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hickory_dns_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libgcc_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
+files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $hev_dnscrypt_file $tun2socks_dnscrypt_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hev_hickory_dns_apk_file $hev_libgcc_apk_file $tun2socks_hickory_dns_apk_file $tun2socks_libgcc_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
 folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data)
 back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $proxybasexyz_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
 restricted_ports=(1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95 101 102 103 104 109 110 111 113 115 117 119 123 135 137 139 143 161 179 389 427 465 512 513 514 515 526 530 531 532 540 548 554 556 563 587 601 636 993 995 1719 1720 1723 2049 3659 4045 5060 5061 6000 6566 6665 6666 6667 6668 6669 6697 10080)
 
 # Flags
-alpine_pulled=false
 container_pulled=false
 docker_in_docker_detected=false
 # Images already checked for existing direct-connection containers in this run (asked only once per image)
@@ -116,8 +117,6 @@ second_octet=168
 third_octet=32
 
 # Versions
-ALPINE_VERSION="3.25.0"
-DNSCRYPT_VERSION="2.1.22"
 GLUETUN_VERSION="v3.37.0"
 HEVSOCKS_VERSION="2.21.0"
 TUN2PROXY_VERSION="v0.8.10"
@@ -543,22 +542,12 @@ validate_vpns() {
   done < "$vpns_file"
 }
 
-# Check wget options
-check_wget_options() {
-  WGET_HELP=$(wget --help 2>&1)
-  WGET_OPTS=()
-  # Suppress output
-  if echo "$WGET_HELP" | grep -q -- "--quiet"; then
-    WGET_OPTS+=("--quiet")
-  fi
-  # Limit retries
-  if echo "$WGET_HELP" | grep -q -- "--tries"; then
-    WGET_OPTS+=("--tries=3")
-  fi
-  # Force IPv4
-  if echo "$WGET_HELP" | grep -q -- "-4"; then
-    WGET_OPTS+=("-4")
-  fi
+# Download a file into the current folder using the docker:cli image, so wget is not needed on the host.
+# BusyBox wget has no -4 option, so IPv6 is disabled in the helper container.
+# Usage: download_file <url> <output_file>
+download_file() {
+  local url="$1" output_file="$2"
+  sudo docker run --rm $DNS_VOLUME --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --mount type=bind,source=$PWD,target=/output docker:cli sh -c 'for attempt in 1 2 3; do wget -q -T 30 -O "/output/$2.part" "$1" && mv "/output/$2.part" "/output/$2" && exit 0; done; rm -f "/output/$2.part"; exit 1' sh "$url" "$output_file"
 }
 
 # Create DNScrypt config
@@ -702,69 +691,26 @@ protocol = { type = "https", server_name = "1.0.0.1", path = "/dns-query" }
 EOF
 }
 
-# Download DNScrypt file
-download_dnscrypt() {
-  # Set the download URL based on the architecture
-  DNSCRYPT_BASE="https://github.com/DNSCrypt/dnscrypt-proxy/releases/download/${DNSCRYPT_VERSION}"
-  case "$CPU_ARCH" in
-    x86_64 | amd64)
-      DNSCRYPT_URL="${DNSCRYPT_BASE}/dnscrypt-proxy-linux_x86_64-${DNSCRYPT_VERSION}.tar.gz"
-      DNSCRYPT_DIR="linux-x86_64"
-      ;;
-    i686 | i386)
-      DNSCRYPT_URL="${DNSCRYPT_BASE}/dnscrypt-proxy-linux_i386-${DNSCRYPT_VERSION}.tar.gz"
-      DNSCRYPT_DIR="linux-i386"
-      ;;
-    armv7l | armv6l | armhf)
-      DNSCRYPT_URL="${DNSCRYPT_BASE}/dnscrypt-proxy-linux_arm-${DNSCRYPT_VERSION}.tar.gz"
-      DNSCRYPT_DIR="linux-arm"
-      ;;
-    arm64 | aarch64)
-      DNSCRYPT_URL="${DNSCRYPT_BASE}/dnscrypt-proxy-linux_arm64-${DNSCRYPT_VERSION}.tar.gz"
-      DNSCRYPT_DIR="linux-arm64"
-      ;;
-    *)
-      echo -e "${RED}Unsupported architecture: $CPU_ARCH. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-      exit 1
-      ;;
-  esac
-  echo -e "${YELLOW}Downloading dnscrypt-proxy (${DNSCRYPT_VERSION}) for ${CPU_ARCH}..${NOCOLOUR}"
-  wget "${WGET_OPTS[@]}" -O "$dnscrypt_tar_file" "$DNSCRYPT_URL"
-  if [ $? -ne 0 ] || [ ! -s "$dnscrypt_tar_file" ]; then
-    echo -e "${RED}There is a problem downloading dnscrypt. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-  tar -xzf "$dnscrypt_tar_file"
-  mv "${DNSCRYPT_DIR}/dnscrypt-proxy" ./dnscrypt-proxy
-  rm -rf "$dnscrypt_tar_file" "${DNSCRYPT_DIR}"
-}
-
-# Download apk files with the official Alpine image, so apk itself resolves the current file names
-# and a version bump on the mirror never causes a 404. The image runs on the host architecture,
-# the same one the tunnel containers use, and the files are copied to the current folder.
+# Download apk files with the tunnel image that will install them, by overriding its entrypoint.
+# Both hev-socks5-tunnel and tun2socks images are Alpine based, so apk fetches packages that match
+# the Alpine release and architecture of that image, and no separate Alpine image is needed.
+# Docker pulls the image automatically if it is not present. The files are copied to the current folder.
 # The helper container mounts the same resolver file used by the tunnel containers (via $DNS_VOLUME),
 # so DNS goes through the configured resolver instead of the host's.
-# Usage: download_apks <package:output_file> [<package:output_file> ...]
+# Usage: download_apks <image> <package:output_file> [<package:output_file> ...]
 download_apks() {
-  local alpine_image="alpine:${ALPINE_VERSION}"
-  if [ "$alpine_pulled" = false ]; then
-    sudo docker pull "$alpine_image"
-    if [ $? -ne 0 ]; then
-      echo -e "${RED}There is a problem pulling $alpine_image. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-      exit 1
-    fi
-    alpine_pulled=true
-  fi
-  # A fresh Alpine container has no package index, so update it before fetching
+  local image="$1"
+  shift
+  # The container has no package index, so update it before fetching
   local spec package output_file fetch_cmd="set -e; apk update --quiet; mkdir -p /tmp/apks"
   for spec in "$@"; do
     package="${spec%%:*}"
     output_file="${spec##*:}"
-    echo -e "${YELLOW}Downloading $package..${NOCOLOUR}"
+    echo -e "${YELLOW}Downloading $package using $image..${NOCOLOUR}"
     # The digit after the dash keeps sub-packages such as -dev, -doc or -openrc out of the match
     fetch_cmd+="; apk fetch --quiet -o /tmp/apks $package; cp /tmp/apks/$package-[0-9]*.apk /output/$output_file; chmod 644 /output/$output_file"
   done
-  if ! sudo docker run --rm $DNS_VOLUME --mount type=bind,source=$PWD,target=/output "$alpine_image" sh -c "$fetch_cmd"; then
+  if ! sudo docker run --rm $DNS_VOLUME --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --mount type=bind,source=$PWD,target=/output --entrypoint sh "$image" -c "$fetch_cmd"; then
     return 1
   fi
   for spec in "$@"; do
@@ -777,17 +723,34 @@ download_apks() {
 }
 
 # Download Hickory DNS file
+# Usage: download_hickory_dns <image> <libgcc_output_file> <hickory_dns_output_file>
 download_hickory_dns() {
-  if ! download_apks "libgcc:$libgcc_apk_file" "hickory-dns:$hickory_dns_apk_file"; then
+  local image="$1" libgcc_file="$2" hickory_file="$3"
+  if ! download_apks "$image" "libgcc:$libgcc_file" "hickory-dns:$hickory_file"; then
     echo -e "${RED}There is a problem downloading libgcc and hickory-dns. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
-    rm -f "$libgcc_apk_file" "$hickory_dns_apk_file"
+    rm -f "$libgcc_file" "$hickory_file"
+    exit 1
+  fi
+}
+
+# Download DNScrypt file
+# Only the binary is taken out of the Alpine package, so nothing is installed and the package
+# dependencies (ca-certificates) are not needed.
+# Usage: download_dnscrypt <image> <output_file>
+download_dnscrypt() {
+  local image="$1" output_file="$2"
+  echo -e "${YELLOW}Downloading dnscrypt-proxy using $image..${NOCOLOUR}"
+  local fetch_cmd="set -e; apk update --quiet; mkdir -p /tmp/apks; apk fetch --quiet -o /tmp/apks dnscrypt-proxy; tar -xzf /tmp/apks/dnscrypt-proxy-[0-9]*.apk -C /tmp/apks usr/bin/dnscrypt-proxy; cp /tmp/apks/usr/bin/dnscrypt-proxy /output/$output_file; chmod 755 /output/$output_file"
+  if ! sudo docker run --rm $DNS_VOLUME --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --mount type=bind,source=$PWD,target=/output --entrypoint sh "$image" -c "$fetch_cmd" || [ ! -s "$output_file" ]; then
+    echo -e "${RED}There is a problem downloading dnscrypt. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
+    rm -f "$output_file"
     exit 1
   fi
 }
 
 # Download IPtables file
 download_iptables() {
-  if ! download_apks "libmnl:$libmnl_apk_file" "libnftnl:$libnftnl_apk_file" "iptables:$iptables_apk_file"; then
+  if ! download_apks "ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION" "libmnl:$libmnl_apk_file" "libnftnl:$libnftnl_apk_file" "iptables:$iptables_apk_file"; then
     echo -e "${RED}There is a problem downloading libmnl, libnftnl and iptables. Please disable DNS over HTTPS if the problem persists. Exiting..${NOCOLOUR}"
     rm -f "$libmnl_apk_file" "$libnftnl_apk_file" "$iptables_apk_file"
     exit 1
@@ -1147,9 +1110,22 @@ start_containers() {
       if [ "$USE_SOCKS5_DNS" = true ]; then
         TUN_DNS_VOLUME="$DNS_VOLUME"
       elif [ "$USE_DNS_OVER_HTTPS" = true ]; then
+        # socks5 proxies use hev-socks5-tunnel, all others use tun2socks. Each image gets its own files.
+        local apk_image libgcc_apk hickory_dns_apk dnscrypt_binary
+        if [[ "$proxy" == socks5://* ]]; then
+          apk_image="ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION"
+          libgcc_apk="$hev_libgcc_apk_file"
+          hickory_dns_apk="$hev_hickory_dns_apk_file"
+          dnscrypt_binary="$hev_dnscrypt_file"
+        else
+          apk_image="xjasonlyu/tun2socks:$TUN2SOCKS_VERSION"
+          libgcc_apk="$tun2socks_libgcc_apk_file"
+          hickory_dns_apk="$tun2socks_hickory_dns_apk_file"
+          dnscrypt_binary="$tun2socks_dnscrypt_file"
+        fi
         if [ "$USE_DNSCRYPT" != false ]; then
-          if [ ! -f $dnscrypt_file ]; then
-            download_dnscrypt
+          if [ ! -s $dnscrypt_binary ]; then
+            download_dnscrypt "$apk_image" "$dnscrypt_binary"
           fi
           if [ "$USE_SEPARATE_DNS" = true ]; then
             # Two instances: Google (127.0.0.1:55) and Cloudflare (127.0.0.1:56)
@@ -1160,8 +1136,8 @@ start_containers() {
             create_dnscrypt_config
           fi
         else
-          if [[ ! -f $hickory_dns_apk_file || ! -f $libgcc_apk_file ]]; then
-            download_hickory_dns
+          if [[ ! -s $hickory_dns_apk || ! -s $libgcc_apk ]]; then
+            download_hickory_dns "$apk_image" "$libgcc_apk" "$hickory_dns_apk"
           fi
           if [ "$USE_SEPARATE_DNS" = true ]; then
             if [ ! -f $hickory_dns_google_config_file ] || [ ! -f $hickory_dns_cloudflare_config_file ]; then
@@ -1180,19 +1156,19 @@ start_containers() {
             # Redirect only the listed destination IPs; every other DNS destination is left untouched
             DNSCRYPT_RULES="iptables -t nat -A OUTPUT -p udp -d 8.8.8.8,8.8.4.4 --dport 53 -j DNAT --to-destination 127.0.0.1:55 && iptables -t nat -A OUTPUT -p udp -d 1.1.1.1,1.0.0.1 --dport 53 -j DNAT --to-destination 127.0.0.1:56"
             DNSCRYPT_START="chmod +x /proxy-dns/dnscrypt-proxy && (/proxy-dns/dnscrypt-proxy -config /proxy-dns/dns-config-google.toml &) && (/proxy-dns/dnscrypt-proxy -config /proxy-dns/dns-config-cloudflare.toml &)"
-            doh_volume="--mount type=bind,source=$PWD/dnscrypt-proxy,target=/proxy-dns/dnscrypt-proxy --mount type=bind,source=$PWD/$dnscrypt_google_config_file,target=/proxy-dns/dns-config-google.toml --mount type=bind,source=$PWD/$dnscrypt_cloudflare_config_file,target=/proxy-dns/dns-config-cloudflare.toml"
+            doh_volume="--mount type=bind,source=$PWD/$dnscrypt_binary,target=/proxy-dns/dnscrypt-proxy --mount type=bind,source=$PWD/$dnscrypt_google_config_file,target=/proxy-dns/dns-config-google.toml --mount type=bind,source=$PWD/$dnscrypt_cloudflare_config_file,target=/proxy-dns/dns-config-cloudflare.toml"
             # tun2socks entrypoint runs these as ';' separated commands
             EXTRA_COMMANDS="${DNSCRYPT_RULES//&&/;};${DNSCRYPT_START//&&/;}"
           else
             DNSCRYPT_RULES='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 && iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53'
             DNSCRYPT_START='chmod +x /proxy-dns/dnscrypt-proxy && (/proxy-dns/dnscrypt-proxy -config /proxy-dns/dns-config.toml &)'
-            doh_volume="--mount type=bind,source=$PWD/dnscrypt-proxy,target=/proxy-dns/dnscrypt-proxy --mount type=bind,source=$PWD/dns-config.toml,target=/proxy-dns/dns-config.toml"
+            doh_volume="--mount type=bind,source=$PWD/$dnscrypt_binary,target=/proxy-dns/dnscrypt-proxy --mount type=bind,source=$PWD/dns-config.toml,target=/proxy-dns/dns-config.toml"
             EXTRA_COMMANDS='iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53;chmod +x /proxy-dns/dnscrypt-proxy; /proxy-dns/dnscrypt-proxy -config /proxy-dns/dns-config.toml &'
           fi
         else
           # libgcc may already exist in the image, so its install is allowed to fail; hickory-dns itself must install
           HICKORY_INSTALL='(apk add --allow-untrusted --no-network /iptables/libgcc.apk >/dev/null 2>&1 || true) && apk add --allow-untrusted --no-network /iptables/hickory-dns.apk'
-          hickory_apk_mounts="--mount type=bind,source=$PWD/$libgcc_apk_file,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/$hickory_dns_apk_file,target=/iptables/hickory-dns.apk"
+          hickory_apk_mounts="--mount type=bind,source=$PWD/$libgcc_apk,target=/iptables/libgcc.apk --mount type=bind,source=$PWD/$hickory_dns_apk,target=/iptables/hickory-dns.apk"
           if [ "$USE_SEPARATE_DNS" = true ]; then
             # Redirect only the listed destination IPs; every other DNS destination is left untouched
             HICKORY_RULES="iptables -t nat -A OUTPUT -p udp -d 8.8.8.8,8.8.4.4 --dport 53 -j DNAT --to-destination 127.0.0.1:55 && iptables -t nat -A OUTPUT -p udp -d 1.1.1.1,1.0.0.1 --dport 53 -j DNAT --to-destination 127.0.0.1:56"
@@ -1461,7 +1437,7 @@ start_containers() {
       # Download the firefox profile if not present
       if [ ! -f "$PWD/$firefox_profile_zipfile" ];then
         echo -e "${YELLOW}Downloading firefox profile data..${NOCOLOUR}"
-        wget "${WGET_OPTS[@]}" https://github.com/engageub/InternetIncome/releases/download/profiledata/firefoxprofiledata.zip
+        download_file https://github.com/engageub/InternetIncome/releases/download/profiledata/firefoxprofiledata.zip "$firefox_profile_zipfile"
       fi
 
       # Exit, if firefox profile zip file is missing
@@ -1532,7 +1508,7 @@ start_containers() {
       # Download the chrome profile if not present
       if [ ! -f "$PWD/$chrome_profile_zipfile" ];then
         echo -e "${YELLOW}Downloading chrome profile data..${NOCOLOUR}"
-        wget "${WGET_OPTS[@]}" https://github.com/engageub/InternetIncome/releases/download/profiledata/chromeprofiledata.zip
+        download_file https://github.com/engageub/InternetIncome/releases/download/profiledata/chromeprofiledata.zip "$chrome_profile_zipfile"
       fi
 
       # Exit, if chrome profile zip file is missing
@@ -1594,7 +1570,7 @@ start_containers() {
       # Download the firefox profile if not present
       if [ ! -f "$PWD/$firefox_profile_zipfile" ];then
         echo -e "${YELLOW}Downloading firefox profile data..${NOCOLOUR}"
-        wget "${WGET_OPTS[@]}" https://github.com/engageub/InternetIncome/releases/download/profiledata/firefoxprofiledata.zip
+        download_file https://github.com/engageub/InternetIncome/releases/download/profiledata/firefoxprofiledata.zip "$firefox_profile_zipfile"
       fi
 
       # Exit, if firefox profile zip file is missing
@@ -1656,7 +1632,7 @@ start_containers() {
       # Download the chrome profile if not present
       if [ ! -f "$PWD/$chrome_profile_zipfile" ];then
         echo -e "${YELLOW}Downloading chrome profile data..${NOCOLOUR}"
-        wget "${WGET_OPTS[@]}" https://github.com/engageub/InternetIncome/releases/download/profiledata/chromeprofiledata.zip
+        download_file https://github.com/engageub/InternetIncome/releases/download/profiledata/chromeprofiledata.zip "$chrome_profile_zipfile"
       fi
 
       # Exit, if chrome profile zip file is missing
@@ -1851,7 +1827,7 @@ start_containers() {
       # Reference: https://ur.io/docs-md/api.md — "Get a JWT from an auth code"
       if [ ! -f "$PWD/$urnetwork_data_folder/data/.urnetwork/jwt" ]; then
         echo -e "${YELLOW}Authenticating with URnetwork API..${NOCOLOUR}"
-        API_RESPONSE=$(sudo docker run --rm $DNS_VOLUME docker:cli sh -c "wget -qO- --header='Content-Type: application/json' --post-data='{\"auth_code\": \"$UR_AUTH_TOKEN\"}' https://api.bringyour.com/auth/code-login")
+        API_RESPONSE=$(sudo docker run --rm $DNS_VOLUME --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 docker:cli sh -c "wget -qO- --header='Content-Type: application/json' --post-data='{\"auth_code\": \"$UR_AUTH_TOKEN\"}' https://api.bringyour.com/auth/code-login")
         if command -v jq >/dev/null 2>&1; then
           UR_JWT=$(echo "$API_RESPONSE" | jq -r '.by_jwt // empty')
         else
@@ -2773,8 +2749,6 @@ if [[ "$1" == "--startOnly" ]]; then
     echo -e "${RED}Unique ID is not present in $connection_state_file. Exiting..${NOCOLOUR}"
     exit 1
   fi
-  # Check wget options
-  check_wget_options
   START_ONLY=true
   if grep -q "DIRECT_CONNECTION_ENABLED" "$connection_state_file"; then
     start_containers
@@ -2905,8 +2879,6 @@ if [[ "$1" == "--start" ]]; then
     DEVICE_NAME=ubuntu
   fi
 
-  # Check wget options
-  check_wget_options
 
   # Check if any enabled application needs a network container or runs in proxy mode
   if is_tun_required; then
