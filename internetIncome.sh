@@ -91,7 +91,7 @@ vpns_file="vpns.txt"
 
 # Arrays
 required_files=($banner_file $generate_device_ids_file $properties_file $restart_file)
-files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $hev_dnscrypt_file $tun2socks_dnscrypt_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hev_hickory_dns_apk_file $hev_libgcc_apk_file $tun2socks_hickory_dns_apk_file $tun2socks_libgcc_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
+files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hev_dnscrypt_file $hev_hickory_dns_apk_file $hev_libgcc_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $tun2socks_dnscrypt_file $tun2socks_hickory_dns_apk_file $tun2socks_libgcc_apk_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
 folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data)
 back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $proxybasexyz_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
@@ -547,7 +547,7 @@ validate_vpns() {
 # Usage: download_file <url> <output_file>
 download_file() {
   local url="$1" output_file="$2"
-  sudo docker run --rm $DNS_VOLUME --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --mount type=bind,source=$PWD,target=/output docker:cli sh -c 'for attempt in 1 2 3; do wget -q -T 30 -O "/output/$2.part" "$1" && mv "/output/$2.part" "/output/$2" && exit 0; done; rm -f "/output/$2.part"; exit 1' sh "$url" "$output_file"
+  sudo docker run --rm $DNS_VOLUME --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --mount type=bind,source=$PWD,target=/output docker:cli sh -c 'for attempt in 1 2 3; do wget -q -O "/output/$2" "$1" && exit 0; done; exit 1' sh "$url" "$output_file"
 }
 
 # Create DNScrypt config
