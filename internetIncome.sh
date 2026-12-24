@@ -106,6 +106,11 @@ restricted_ports=(1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95
 container_pulled=false
 docker_in_docker_detected=false
 router_created=false
+
+# Honeygain device limit
+HONEYGAIN_DEVICE_LIMIT=10
+honeygain_count=0
+
 # Images already checked for existing direct-connection containers in this run (asked only once per image)
 declare -A checked_images
 
@@ -2482,22 +2487,30 @@ start_containers() {
 
   # Starting Honeygain container
   if [[ $HONEYGAIN_EMAIL && $HONEYGAIN_PASSWORD ]]; then
-    if [[ $NETWORK_TUN ]]; then
-      if [ "$CPU_ARCH" == "x86_64" ] || [ "$CPU_ARCH" == "amd64" ]; then
-        honeygain_image="honeygain/honeygain:0.6.6"
+    if [ "$honeygain_count" -ge "$HONEYGAIN_DEVICE_LIMIT" ]; then
+      # Print the message only once, on the first skipped instance
+      if [ "$honeygain_count" -eq "$HONEYGAIN_DEVICE_LIMIT" ]; then
+        echo -e "${YELLOW}Honeygain device limit is $HONEYGAIN_DEVICE_LIMIT. Not running more than $HONEYGAIN_DEVICE_LIMIT Honeygain containers. Continuing with other containers..${NOCOLOUR}"
+        honeygain_count=$(($honeygain_count+1))
+      fi
+    else
+      if [[ $NETWORK_TUN ]]; then
+        if [ "$CPU_ARCH" == "x86_64" ] || [ "$CPU_ARCH" == "amd64" ]; then
+          honeygain_image="honeygain/honeygain:0.6.6"
+        else
+          honeygain_image="honeygain/honeygain:latest"
+        fi
       else
         honeygain_image="honeygain/honeygain:latest"
       fi
-    else
-      honeygain_image="honeygain/honeygain:latest"
+      if [ "$container_pulled" = false ]; then
+        sudo docker pull $honeygain_image
+      fi
+      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN $honeygain_image -tou-accept -email $HONEYGAIN_EMAIL -pass $HONEYGAIN_PASSWORD -device $DEVICE_NAME$i)
+      execute_docker_command "Honeygain" "honey$UNIQUE_ID$i" "$honeygain_image" "${docker_parameters[@]}"
+      honeygain_count=$(($honeygain_count+1))
     fi
-    if [ "$container_pulled" = false ]; then
-      sudo docker pull $honeygain_image
-    fi
-    docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN $honeygain_image -tou-accept -email $HONEYGAIN_EMAIL -pass $HONEYGAIN_PASSWORD -device $DEVICE_NAME$i)
-    execute_docker_command "Honeygain" "honey$UNIQUE_ID$i" "$honeygain_image" "${docker_parameters[@]}"
   fi
-
   # Starting Honeygain Pot container
   if [[ $HONEYGAIN_EMAIL && $HONEYGAIN_PASSWORD && "$HONEYGAIN_POT" = true ]]; then
     if [ "$container_pulled" = false ]; then
