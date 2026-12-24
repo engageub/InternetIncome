@@ -65,10 +65,13 @@ required_files=($banner_file $properties_file $firefox_profile_zipfile $restart_
 files_to_be_removed=($earn_fm_config_file $dns_resolver_file $container_names_file $networks_file $mysterium_file $ebesucher_file $adnade_file $adnade_containers_file $firefox_containers_file $chrome_containers_file $ur_proxies_file $ur_data_proxies_file $idlepay_proxies_file $process_id_file)
 folders_to_be_removed=($adnade_data_folder $firefox_data_folder $firefox_profile_data $earnapp_data_folder $chrome_data_folder $chrome_profile_data)
 back_up_folders=($titan_data_folder $network3_data_folder $bitping_data_folder $urnetwork_data_folder $traffmonetizer_data_folder $netyield_data_folder $mysterium_data_folder $idlepay_data_folder)
-
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
 container_pulled=false
 docker_in_docker_detected=false
+
+# Honeygain device limit
+HONEYGAIN_DEVICE_LIMIT=10
+honeygain_count=0
 
 # Images already checked for existing direct-connection containers in this run (asked only once per image)
 declare -A checked_images
@@ -1094,25 +1097,34 @@ start_containers() {
 
   # Starting Honeygain container
   if [[ $HONEYGAIN_EMAIL && $HONEYGAIN_PASSWORD ]]; then
-    echo -e "${YELLOW}Starting Honeygain container..${NOCOLOUR}"
-    if [[ $NETWORK_TUN ]]; then
-      if [ "$CPU_ARCH" == "x86_64" ] || [ "$CPU_ARCH" == "amd64" ]; then
-        honeygain_image="honeygain/honeygain:0.6.6"
+    if [ "$honeygain_count" -ge "$HONEYGAIN_DEVICE_LIMIT" ]; then
+      # Print the message only once, on the first skipped instance
+      if [ "$honeygain_count" -eq "$HONEYGAIN_DEVICE_LIMIT" ]; then
+        echo -e "${YELLOW}Honeygain device limit is $HONEYGAIN_DEVICE_LIMIT. Not running more than $HONEYGAIN_DEVICE_LIMIT Honeygain containers. Continuing with other containers..${NOCOLOUR}"
+        honeygain_count=$(($honeygain_count+1))
+      fi
+    else
+      echo -e "${YELLOW}Starting Honeygain container..${NOCOLOUR}"
+      if [[ $NETWORK_TUN ]]; then
+        if [ "$CPU_ARCH" == "x86_64" ] || [ "$CPU_ARCH" == "amd64" ]; then
+          honeygain_image="honeygain/honeygain:0.6.6"
+        else
+          honeygain_image="honeygain/honeygain:latest"
+        fi
       else
         honeygain_image="honeygain/honeygain:latest"
       fi
-    else
-      honeygain_image="honeygain/honeygain:latest"
-    fi
-    if [ "$container_pulled" = false ]; then
-      sudo docker pull $honeygain_image
-    fi
-    check_container_exists honey$UNIQUE_ID$i $honeygain_image
-    if CONTAINER_ID=$(sudo docker run -d $WATCH_TOWER_LABEL --name honey$UNIQUE_ID$i $NETWORK_TUN $LOGS_PARAM $DNS_VOLUME --restart=always $honeygain_image -tou-accept -email $HONEYGAIN_EMAIL -pass $HONEYGAIN_PASSWORD -device $DEVICE_NAME$i); then
-      echo -e "${GREEN}Container honey$UNIQUE_ID$i started successfully.${NOCOLOUR}"
-    else
-      echo -e "${RED}Failed to start container for Honeygain. Exiting..${NOCOLOUR}"
-      exit 1
+      if [ "$container_pulled" = false ]; then
+        sudo docker pull $honeygain_image
+      fi
+      check_container_exists honey$UNIQUE_ID$i $honeygain_image
+      if CONTAINER_ID=$(sudo docker run -d $WATCH_TOWER_LABEL --name honey$UNIQUE_ID$i $NETWORK_TUN $LOGS_PARAM $DNS_VOLUME --restart=always $honeygain_image -tou-accept -email $HONEYGAIN_EMAIL -pass $HONEYGAIN_PASSWORD -device $DEVICE_NAME$i); then
+        echo -e "${GREEN}Container honey$UNIQUE_ID$i started successfully.${NOCOLOUR}"
+        honeygain_count=$(($honeygain_count+1))
+      else
+        echo -e "${RED}Failed to start container for Honeygain. Exiting..${NOCOLOUR}"
+        exit 1
+      fi
     fi
   else
     if [[ "$container_pulled" == false && "$ENABLE_LOGS" == true ]]; then
