@@ -36,6 +36,7 @@ idlepay_data_folder="idlepay-data"
 mysterium_data_folder="mysterium-data"
 netyield_data_folder="netyield-data"
 proxybasexyz_data_folder="proxybasexyz-data"
+router_data_folder="router-data"
 titan_data_folder="titan-data"
 traffmonetizer_data_folder="traffmonetizerdata"
 urnetwork_data_folder="urnetwork-data"
@@ -61,6 +62,7 @@ ebesucher_file="ebesucher.txt"
 firefox_containers_file="firefoxcontainers.txt"
 firefox_profile_zipfile="firefoxprofiledata.zip"
 generate_device_ids_file="generateDeviceIds.sh"
+hev_binary_file="hev-socks5-tunnel-bin"
 hev_dnscrypt_file="dnscrypt-proxy-hev"
 hev_hickory_dns_apk_file="hickory-dns-hev.apk"
 hev_libgcc_apk_file="libgcc-hev.apk"
@@ -80,7 +82,10 @@ proxies_file="proxies.txt"
 proxybasexyz_proxies_file="proxybasexyz_proxies.txt"
 proxyrack_file="proxyrack.txt"
 restart_file="restart.sh"
+router_ips_file="router_ips.txt"
+router_script_file="router.sh"
 subnets_file="subnets.txt"
+tun2socks_binary_file="tun2socks-bin"
 tun2socks_dnscrypt_file="dnscrypt-proxy-tun2socks"
 tun2socks_hickory_dns_apk_file="hickory-dns-tun2socks.apk"
 tun2socks_libgcc_apk_file="libgcc-tun2socks.apk"
@@ -91,8 +96,8 @@ vpns_file="vpns.txt"
 
 # Arrays
 required_files=($banner_file $generate_device_ids_file $properties_file $restart_file)
-files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hev_dnscrypt_file $hev_hickory_dns_apk_file $hev_libgcc_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $subnets_file $tun2socks_dnscrypt_file $tun2socks_hickory_dns_apk_file $tun2socks_libgcc_apk_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
-folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data)
+files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hev_binary_file $hev_dnscrypt_file $hev_hickory_dns_apk_file $hev_libgcc_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $router_script_file $subnets_file $tun2socks_binary_file $tun2socks_dnscrypt_file $tun2socks_hickory_dns_apk_file $tun2socks_libgcc_apk_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
+folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data $router_data_folder)
 back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $proxybasexyz_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
 restricted_ports=(1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95 101 102 103 104 109 110 111 113 115 117 119 123 135 137 139 143 161 179 389 427 465 512 513 514 515 526 530 531 532 540 548 554 556 563 587 601 636 993 995 1719 1720 1723 2049 3659 4045 5060 5061 6000 6566 6665 6666 6667 6668 6669 6697 10080)
@@ -129,6 +134,7 @@ skip_check_images=(
   "xjasonlyu/tun2socks:*"
   "qmcgaw/gluetun:*"
   "docker:cli"
+  "alpine:*"
   "ghcr.io/nicholas-fedor/watchtower:*"
 )
 
@@ -748,6 +754,19 @@ download_dnscrypt() {
   fi
 }
 
+# Copy a binary out of a tunnel image. Docker pulls the variant that matches the host,
+# so no architecture detection is needed. Nothing is fetched from inside the container.
+# Usage: download_tunnel_binary <image> <binary_name> <output_file>
+download_tunnel_binary() {
+  local image="$1" binary="$2" output_file="$3"
+  echo -e "${YELLOW}Copying $binary from $image..${NOCOLOUR}"
+  if ! sudo docker run --rm --network none --mount type=bind,source=$PWD,target=/output --entrypoint sh "$image" -c 'set -e; cp "$(command -v "$1")" "/output/$2"; chmod 755 "/output/$2"' sh "$binary" "$output_file" || [ ! -s "$output_file" ]; then
+    echo -e "${RED}There is a problem copying $binary from $image. Exiting..${NOCOLOUR}"
+    rm -f "$output_file"
+    exit 1
+  fi
+}
+
 # Download IPtables file
 download_iptables() {
   if ! download_apks "ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION" "libmnl:$libmnl_apk_file" "libnftnl:$libnftnl_apk_file" "iptables:$iptables_apk_file"; then
@@ -776,6 +795,383 @@ wait_for_process() {
     echo -e "${RED}$process did not start in $container within 10 seconds. Exiting..${NOCOLOUR}"
     exit 1
   fi
+}
+
+# Create IP to Proxy router
+#
+# One router container holds a tunN device and a bind IP for every proxy.
+# Bind IPs are private by default (10.111.x.y). USE_PUBLIC_IPS=true uses each
+# proxy's host IP instead. The bind IPs are written to router-data/router_ips.txt.
+#   socks5 proxies use hev-socks5-tunnel, all other proxies use tun2socks.
+#   The engines run in a child namespace with a macvlan NIC, so that the
+#   bind IPs never capture the connections to the proxies.
+# The setup runs from router.sh every time the container starts.
+#
+# Optional properties: DNS_MODE=dnscrypt|host|none  DEFAULT_TUN=1
+#                      USE_PUBLIC_IPS=false  PRIVATE_IP_PREFIX=10.111
+# Usage: create_IP_to_Proxy_router <router_name>
+create_IP_to_Proxy_router() {
+  local router_name="$1"
+  local router_image="alpine:latest"
+  local dns_mode="${DNS_MODE:-dnscrypt}"
+  local default_tun="${DEFAULT_TUN:-1}"
+  local private_ip_prefix="${PRIVATE_IP_PREFIX:-10.111}"
+  local engine_mounts=()
+  local attempt
+  # An automatic update would replace the router and cut off the containers using it
+  local AUTO_UPDATE_CONTAINERS=false
+
+  if [[ ! "$dns_mode" =~ ^(dnscrypt|host|none)$ ]]; then
+    echo -e "${RED}DNS_MODE must be dnscrypt, host or none. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  if [[ ! "$private_ip_prefix" =~ ^(10\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])|192\.168)$ ]]; then
+    echo -e "${RED}PRIVATE_IP_PREFIX must be the first two octets of a private range. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  if [ ! -f "$proxies_file" ]; then
+    echo -e "${RED}Proxies file $proxies_file does not exist. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+
+  sudo docker pull $router_image
+
+  # Copy the tunnel engines from their images, only for the proxy types in use
+  if grep -qE '^[[:space:]]*socks(5h?)?://' "$proxies_file"; then
+    if [ ! -s "$hev_binary_file" ]; then
+      download_tunnel_binary "ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION" hev-socks5-tunnel "$hev_binary_file"
+    fi
+    engine_mounts+=(--mount type=bind,source=$PWD/$hev_binary_file,target=/usr/local/bin/hev-socks5-tunnel,readonly)
+  fi
+  if grep -vE '^[[:space:]]*($|#|socks(5h?)?://)' "$proxies_file" | grep -q .; then
+    if [ ! -s "$tun2socks_binary_file" ]; then
+      download_tunnel_binary "xjasonlyu/tun2socks:$TUN2SOCKS_VERSION" tun2socks "$tun2socks_binary_file"
+    fi
+    engine_mounts+=(--mount type=bind,source=$PWD/$tun2socks_binary_file,target=/usr/local/bin/tun2socks,readonly)
+  fi
+
+  if [ ! -f $dnscrypt_config_file ]; then
+    create_dnscrypt_config
+  fi
+
+  # Holds only the bind IPs, so it can be shared with other containers
+  mkdir -p $PWD/$router_data_folder
+
+  # The router runs this script on every start, so the tunnels survive restarts
+  cat > "$router_script_file" <<'ROUTER_EOF'
+set -eu
+
+DNSCRYPT_UID=5353
+PROXIES_FILE=/root/proxies.txt
+T2S=/usr/local/bin/tun2socks
+HEV=/usr/local/bin/hev-socks5-tunnel
+DNSCRYPT=/usr/bin/dnscrypt-proxy
+DNSCRYPT_CFG=/etc/dnscrypt/dnscrypt-proxy.toml
+
+IPS_FILE=/etc/fleet/$ROUTER_IPS_FILE
+
+say()     { echo -e "${YELLOW}[fleet] $*${NOCOLOUR}"; }
+say_ok()  { echo -e "${GREEN}[fleet] $*${NOCOLOUR}"; }
+say_err() { echo -e "${RED}[fleet] $*${NOCOLOUR}"; }
+
+# Tell the host script whether the setup succeeded
+rm -f /etc/fleet/ready /etc/fleet/failed
+trap '[ $? -eq 0 ] || touch /etc/fleet/failed' EXIT
+
+# Tools are installed on the first start only, so a restart does not depend on the mirror
+if [ ! -f /root/.tools_installed ]; then
+  sed -i "/community/s/^#//" /etc/apk/repositories
+  apk add --no-cache --quiet iptables iproute2 curl util-linux bind-tools dnscrypt-proxy
+  touch /root/.tools_installed
+fi
+
+# Scheme test: socks5 family goes to hev, everything else to tun2socks.
+is_socks5() {
+  case "$1" in
+    socks5://*|socks5h://*|socks://*) return 0 ;;
+  esac
+  return 1
+}
+
+# Split socks5://[user:pass@]host:port into S_USER, S_PASS, S_HOST, S_PORT.
+parse_socks() {
+  rest=${1#*://}
+  rest=${rest%%/*}
+  case "$rest" in
+    *@*) cred=${rest%@*}; hostport=${rest##*@} ;;
+    *)   cred=""; hostport=$rest ;;
+  esac
+  S_HOST=${hostport%:*}
+  S_PORT=${hostport##*:}
+  if [ -n "$cred" ]; then
+    S_USER=${cred%%:*}
+    S_PASS=${cred#*:}
+  else
+    S_USER=""
+    S_PASS=""
+  fi
+}
+
+mkdir -p /etc/fleet /etc/hev /etc/dnscrypt
+: > "$IPS_FILE"
+
+# --- proxy list ---
+sed 's/^[[:space:]]*//;s/[[:space:]]*$//' "$PROXIES_FILE" | grep -v '^$' | grep -v '^#' > /tmp/proxies.list || true
+N=$(wc -l < /tmp/proxies.list | tr -d ' ')
+[ "$N" -gt 0 ] || { say_err "No proxies in $PROXIES_FILE. Exiting.."; exit 1; }
+
+HAS_SOCKS=false
+HAS_OTHER=false
+while read -r p; do
+  if is_socks5 "$p"; then HAS_SOCKS=true; else HAS_OTHER=true; fi
+done < /tmp/proxies.list
+say "Engines needed: hev-socks5-tunnel=$HAS_SOCKS tun2socks=$HAS_OTHER .."
+
+# --- tunnel engines (mounted from the host) ---
+if [ "$HAS_OTHER" = true ] && [ ! -x "$T2S" ]; then
+  say_err "tun2socks is missing at $T2S. Exiting.."
+  exit 1
+fi
+if [ "$HAS_SOCKS" = true ] && [ ! -x "$HEV" ]; then
+  say_err "hev-socks5-tunnel is missing at $HEV. Exiting.."
+  exit 1
+fi
+
+# --- dnscrypt user ---
+if [ "$DNS_MODE" = dnscrypt ]; then
+  id -u dnscrypt >/dev/null 2>&1 || adduser -D -H -u "$DNSCRYPT_UID" dnscrypt
+fi
+
+# --- clean up a previous run ---
+pkill -f "$DNSCRYPT" 2>/dev/null || true
+pkill -f "$T2S" 2>/dev/null || true
+pkill -f "$HEV" 2>/dev/null || true
+pkill -f "unshare -n sleep infinity" 2>/dev/null || true
+rm -f /etc/hev/*.yml
+sleep 1
+for d in $(ip -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | grep '^tun[0-9]' || true); do
+  ip link del "$d" 2>/dev/null || true
+done
+ip link del mvd0 2>/dev/null || true
+for p in $(ip rule show | awk -F: '$1>=100 && $1<=30000 {print $1}' | sort -un); do
+  while ip rule del pref "$p" 2>/dev/null; do :; done
+done
+for t in $(seq 1001 1999); do ip route flush table "$t" 2>/dev/null || true; done
+while iptables -t nat -D OUTPUT -m owner --uid-owner "$DNSCRYPT_UID" -j RETURN 2>/dev/null; do :; done
+while iptables -t nat -D OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 2>/dev/null; do :; done
+while iptables -t nat -D OUTPUT -p tcp --dport 53 -j DNAT --to-destination 127.0.0.1:53 2>/dev/null; do :; done
+iptables -t nat -S POSTROUTING 2>/dev/null | grep -- "-s " | grep -- "! -o tun+" | while read -r rule; do eval "iptables -t nat ${rule/-A /-D }" 2>/dev/null || true; done
+
+sysctl -qw net.ipv6.conf.all.disable_ipv6=1 2>/dev/null || true
+
+# --- network parameters from the router's eth0 ---
+ETH_CIDR=$(ip -o -4 addr show dev eth0 | awk '{print $4}')
+ETH_IP=${ETH_CIDR%/*}
+PFX=${ETH_CIDR#*/}
+BASE=$(echo "$ETH_IP" | cut -d. -f1-3)
+GW=$(ip route show default | awk '{print $3; exit}')
+DIAL_IP="$BASE.250"
+if [ "$USE_PUBLIC_IPS" != true ]; then
+  case "$ETH_IP" in
+    "$PRIVATE_IP_PREFIX".*) say_err "PRIVATE_IP_PREFIX $PRIVATE_IP_PREFIX overlaps eth0 ($ETH_CIDR). Choose another. Exiting.."; exit 1 ;;
+  esac
+fi
+say "eth0=$ETH_CIDR gw=$GW dialer=$DIAL_IP/$PFX dns_mode=$DNS_MODE"
+
+# --- dialer namespace ---
+unshare -n sleep infinity < /dev/null &
+DPID=$!
+sleep 1
+if ! kill -0 "$DPID" 2>/dev/null; then
+  say_err "Dialer namespace failed. Exiting.."
+  exit 1
+fi
+
+ip link add mvd0 link eth0 type macvlan mode bridge
+ip link set mvd0 netns "$DPID"
+nsenter -t "$DPID" -n sh -c "ip link set lo up; ip link set mvd0 up; ip addr add $DIAL_IP/$PFX dev mvd0; ip route add default via $GW dev mvd0"
+
+DIRECT_IP=$(nsenter -t "$DPID" -n curl -fs --max-time 10 https://ifconfig.me || true)
+if [ -z "$DIRECT_IP" ]; then
+  say_err "Dialer namespace cannot reach the internet via macvlan. Exiting.."
+  nsenter -t "$DPID" -n ip addr || true
+  nsenter -t "$DPID" -n ip route || true
+  exit 1
+fi
+say_ok "Dialer connectivity OK."
+
+sysctl -qw net.ipv4.ip_nonlocal_bind=1 2>/dev/null || true
+
+# --- one tunnel per proxy ---
+ENGINE_LOG_LEVEL=warn
+if [ "$ENABLE_LOGS" = true ]; then ENGINE_LOG_LEVEL=debug; fi
+i=0
+while read -r proxy; do
+  i=$((i+1))
+  dev="tun$i"
+  if [ "$USE_PUBLIC_IPS" = true ]; then
+    hostport=${proxy##*@}
+    hostport=${hostport#*://}
+    bind_ip=${hostport%%:*}
+    if ! echo "$bind_ip" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || grep -qxF "$bind_ip" "$IPS_FILE"; then
+      say_err "USE_PUBLIC_IPS=true needs a unique IPv4 host per proxy (proxy $i: $bind_ip). Exiting.."
+      exit 1
+    fi
+  else
+    bind_ip="$PRIVATE_IP_PREFIX.$(( (i - 1) / 254 )).$(( (i - 1) % 254 + 1 ))"
+  fi
+  table=$((1000 + i))
+
+  if is_socks5 "$proxy"; then
+    engine=hev-socks5-tunnel
+    parse_socks "$proxy"
+    # Each device gets its own /24 so the TUN addresses never collide.
+    TUN_ADDR="198.18.$i.1"
+    HEV_CFG="/etc/hev/$dev.yml"
+    {
+      echo "misc:"
+      echo "  log-level: $ENGINE_LOG_LEVEL"
+      echo "tunnel:"
+      echo "  name: $dev"
+      echo "  mtu: 1500"
+      echo "  multi-queue: false"
+      echo "  ipv4: $TUN_ADDR"
+      echo "socks5:"
+      echo "  address: '$S_HOST'"
+      echo "  port: $S_PORT"
+      echo "  udp: 'udp'"
+      if [ -n "$S_USER" ]; then
+        echo "  username: '$S_USER'"
+        echo "  password: '$S_PASS'"
+      fi
+    } > "$HEV_CFG"
+
+    say "Starting $dev  engine=$engine  bind=$bind_ip  proxy=${proxy##*@} .."
+    setsid nsenter -t "$DPID" -n "$HEV" "$HEV_CFG" < /dev/null &
+  else
+    engine=tun2socks
+    say "Starting $dev  engine=$engine  bind=$bind_ip  proxy=${proxy##*@} .."
+    setsid nsenter -t "$DPID" -n "$T2S" --device "$dev" --proxy "$proxy" --mtu 1500 --loglevel "$ENGINE_LOG_LEVEL" < /dev/null &
+  fi
+
+  up=false
+  for _ in $(seq 1 40); do
+    if nsenter -t "$DPID" -n ip link show "$dev" >/dev/null 2>&1; then up=true; break; fi
+    sleep 0.25
+  done
+  if [ "$up" != true ]; then
+    say_err "$dev did not appear ($engine). Exiting.."
+    exit 1
+  fi
+
+  nsenter -t "$DPID" -n ip link set "$dev" netns 1
+
+  ip link set "$dev" up
+  ip addr replace "$bind_ip/32" dev "$dev"
+  ip route replace default dev "$dev" table "$table"
+  ip rule add pref $((200 + i)) from "$bind_ip" lookup "$table"
+
+  iptables -t nat -C POSTROUTING -s "$bind_ip" ! -o tun+ -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s "$bind_ip" ! -o tun+ -j MASQUERADE
+
+  echo "$bind_ip" >> "$IPS_FILE"
+done < /tmp/proxies.list
+
+# --- default exit: unbound traffic goes through tun$DEFAULT_TUN ---
+DEFAULT_TABLE=$((1000 + DEFAULT_TUN))
+ip rule add pref 30000 lookup "$DEFAULT_TABLE"
+say "Unbound traffic -> tun$DEFAULT_TUN (table $DEFAULT_TABLE)"
+
+# --- DNS mode ---
+case "$DNS_MODE" in
+  none)
+    say "DNS: no bypass (follows tun$DEFAULT_TUN)"
+    ;;
+
+  host)
+    ip rule add pref 100 ipproto udp dport 53 lookup main
+    ip rule add pref 100 ipproto tcp dport 53 lookup main
+    say "DNS: host resolver via eth0"
+    ;;
+
+  dnscrypt)
+
+    # Port 53 is privileged. Dropping to uid 5353 also drops the capability
+    # to bind it, so pass net_bind_service explicitly.
+    setsid setpriv --reuid="$DNSCRYPT_UID" --regid="$DNSCRYPT_UID" --clear-groups --inh-caps=+net_bind_service --ambient-caps=+net_bind_service "$DNSCRYPT" -config "$DNSCRYPT_CFG" < /dev/null &
+    sleep 3
+    if ! pgrep -f "$DNSCRYPT" >/dev/null 2>&1; then
+      say_err "dnscrypt-proxy exited. Exiting.."
+      exit 1
+    fi
+
+    # dnscrypt's own upstream queries are exempt by uid, so they reach tun$DEFAULT_TUN
+    iptables -t nat -A OUTPUT -m owner --uid-owner "$DNSCRYPT_UID" -j RETURN
+    iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53
+    iptables -t nat -A OUTPUT -p tcp --dport 53 -j DNAT --to-destination 127.0.0.1:53
+    say "DNS: dnscrypt-proxy (uid $DNSCRYPT_UID) via tun$DEFAULT_TUN"
+    ;;
+esac
+
+# The tunnels are ready for use. The checks below are only reported in the logs.
+touch /etc/fleet/ready
+
+# --- verify ---
+say "Verifying .."
+fail=0
+if dig +time=5 +tries=1 ifconfig.me +short | grep -q .; then
+  echo -e "  ${GREEN}DNS OK${NOCOLOUR}"
+else
+  echo -e "  ${RED}DNS FAILED (mode=$DNS_MODE)${NOCOLOUR}"; fail=1
+fi
+got=$(curl -s --max-time 20 https://ifconfig.me 2>/dev/null || true)
+if [ -n "$got" ]; then
+  echo -e "  ${GREEN}unbound -> $got (expect tun$DEFAULT_TUN exit)${NOCOLOUR}"
+else
+  echo -e "  ${RED}unbound request FAILED${NOCOLOUR}"; fail=1
+fi
+while read -r bind_ip; do
+  got=$(curl -s --max-time 20 --interface "$bind_ip" https://ifconfig.me 2>/dev/null || true)
+  # Public mode: the exit must equal the bind IP.
+  # Private mode: any exit is fine as long as it is not the direct IP.
+  if { [ "$USE_PUBLIC_IPS" = true ] && [ "$got" = "$bind_ip" ]; } || { [ "$USE_PUBLIC_IPS" != true ] && [ -n "$got" ] && [ "$got" != "$DIRECT_IP" ]; }; then
+    echo -e "  ${GREEN}$bind_ip -> $got OK${NOCOLOUR}"
+  else
+    echo -e "  ${RED}$bind_ip got '${got:-nothing}'${NOCOLOUR}"; fail=1
+  fi
+done < "$IPS_FILE"
+
+if [ "$fail" -ne 0 ]; then
+  say_err "Some checks failed. Diagnostics:"
+  echo "--- routes";       ip route
+  echo "--- rules";        ip rule
+  echo "--- nat OUTPUT";   iptables -t nat -S OUTPUT
+fi
+say_ok "Ready: $N tunnel(s). Bind addresses in $IPS_FILE"
+
+# Keep the container, and with it the network, running
+trap - EXIT
+exec sleep infinity
+ROUTER_EOF
+
+  # The router always keeps its logs, so that they can be read with docker logs
+  local router_logs="--log-driver=json-file --log-opt max-size=1m"
+
+  # No memory or CPU limits, as this one container carries the traffic of all proxies
+  docker_parameters=($router_logs $DNS_VOLUME --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --device /dev/net/tun --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0 -e DNS_MODE="$dns_mode" -e DEFAULT_TUN="$default_tun" -e PRIVATE_IP_PREFIX="$private_ip_prefix" -e USE_PUBLIC_IPS="$USE_PUBLIC_IPS" -e ENABLE_LOGS="$ENABLE_LOGS" -e ROUTER_IPS_FILE="$router_ips_file" -e RED="$RED" -e GREEN="$GREEN" -e YELLOW="$YELLOW" -e NOCOLOUR="$NOCOLOUR" --mount type=bind,source=$PWD/$router_script_file,target=/root/router.sh,readonly --mount type=bind,source=$PWD/$proxies_file,target=/root/proxies.txt,readonly --mount type=bind,source=$PWD/$dnscrypt_config_file,target=/etc/dnscrypt/dnscrypt-proxy.toml,readonly --mount type=bind,source=$PWD/$router_data_folder,target=/etc/fleet "${engine_mounts[@]}" $router_image sh /root/router.sh)
+  execute_docker_command "Router" "$router_name" "$router_image" "${docker_parameters[@]}"
+
+  echo -e "${YELLOW}Waiting for the router to set up the tunnels..${NOCOLOUR}"
+  for attempt in $(seq 1 600); do
+    if [ -f "$PWD/$router_data_folder/ready" ] || [ -f "$PWD/$router_data_folder/failed" ]; then
+      break
+    fi
+    sleep 1
+  done
+  if [ ! -f "$PWD/$router_data_folder/ready" ] || [ ! -s "$PWD/$router_data_folder/$router_ips_file" ]; then
+    echo -e "${RED}Router setup failed. Check docker logs $router_name for the reason. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+  echo -e "${GREEN}Bind IPs are saved in $router_data_folder/$router_ips_file${NOCOLOUR}"
 }
 
 # Execute docker command
@@ -865,6 +1261,7 @@ is_proxy_mode_enabled() {
   [[ $PROXYBASEXYZ_MNEMONIC && "$PROXYBASEXYZ_PROXY_MODE" = true ]] && return 0
   [[ $UR_AUTH_TOKEN && "$UR_NETWORK_PROXY_MODE" = true ]] && return 0
   [[ $EARN_FM_API && "$USE_EARN_FM_FLEETSHARE" = true ]] && return 0
+  [[ $TRAFFMONETIZER_TOKEN && "$TRAFFMONETIZER_ROUTER_MODE" = true ]] && return 0
   return 1
 }
 
@@ -878,7 +1275,7 @@ is_tun_required() {
   [[ $ADNADE_USERNAME ]] && return 0
   [[ $BITPING_EMAIL && $BITPING_PASSWORD ]] && return 0
   [[ $REPOCKET_API ]] && return 0
-  [[ $TRAFFMONETIZER_TOKEN ]] && return 0
+  [[ $TRAFFMONETIZER_TOKEN && "$TRAFFMONETIZER_ROUTER_MODE" != true ]] && return 0
   [[ $UR_AUTH_TOKEN && "$UR_NETWORK_PROXY_MODE" != true ]] && return 0
   [[ $IDLEPAY_KEY && "$IDLEPAY_PROXY_MODE" != true ]] && return 0
   [[ $PROXYBASEXYZ_MNEMONIC && "$PROXYBASEXYZ_PROXY_MODE" != true ]] && return 0
@@ -1715,15 +2112,27 @@ start_containers() {
     fi
     # Image name without the platform option, as recorded by docker
     traffmonetizer_image_name="${traffmonetizer_image##* }"
+    traffmonetizer_env="-e HOME=/var/lib/tm"
     if [ "$container_pulled" = false ]; then
       sudo docker pull $traffmonetizer_image
+      if [[ "$TRAFFMONETIZER_ROUTER_MODE" = true && "$START_ONLY" != true ]]; then
+        # Create the router first, it writes the bind addresses to the IP file
+        local router_name="tmrouter$UNIQUE_ID"
+        create_IP_to_Proxy_router "$router_name"
+        # Create Traffmonetizer router folder
+        mkdir -p $PWD/$traffmonetizer_data_folder/data-router
+        sudo chmod -R 777 $PWD/$traffmonetizer_data_folder/data-router
+        docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --network=container:$router_name $traffmonetizer_env --mount type=bind,source=$PWD/$traffmonetizer_data_folder/data-router,target=/var/lib/tm --mount type=bind,source=$PWD/$router_data_folder,target=/etc/tm,readonly $traffmonetizer_image --token $TRAFFMONETIZER_TOKEN --device-name $DEVICE_NAME --ips-file /etc/tm/$router_ips_file start accept)
+        execute_docker_command "Traffmonetizer" "traffmon$UNIQUE_ID" "$traffmonetizer_image_name" "${docker_parameters[@]}"
+      fi
     fi
-    mkdir -p $PWD/$traffmonetizer_data_folder/data$i
-    sudo chmod -R 777 $PWD/$traffmonetizer_data_folder/data$i
-    traffmonetizer_volume="--mount type=bind,source=$PWD/$traffmonetizer_data_folder/data$i,target=/var/lib/tm"
-    traffmonetizer_env="-e HOME=/var/lib/tm"
-    docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN $traffmonetizer_env $traffmonetizer_volume $traffmonetizer_image --token $TRAFFMONETIZER_TOKEN --device-name $DEVICE_NAME$i start accept)
-    execute_docker_command "Traffmonetizer" "traffmon$UNIQUE_ID$i" "$traffmonetizer_image_name" "${docker_parameters[@]}"
+    if [ "$TRAFFMONETIZER_ROUTER_MODE" != true ]; then
+      mkdir -p $PWD/$traffmonetizer_data_folder/data$i
+      sudo chmod -R 777 $PWD/$traffmonetizer_data_folder/data$i
+      traffmonetizer_volume="--mount type=bind,source=$PWD/$traffmonetizer_data_folder/data$i,target=/var/lib/tm"
+      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN $traffmonetizer_env $traffmonetizer_volume $traffmonetizer_image --token $TRAFFMONETIZER_TOKEN --device-name $DEVICE_NAME$i start accept)
+      execute_docker_command "Traffmonetizer" "traffmon$UNIQUE_ID$i" "$traffmonetizer_image_name" "${docker_parameters[@]}"
+    fi
   fi
 
   # Starting IdlePay container
@@ -2289,393 +2698,6 @@ start_containers() {
   fi
 
   container_pulled=true
-}
-
-# Create IP to Proxy router
-#
-# Sets up a router container (tm-router) that owns one exit IP per proxy.
-# Each proxy gets a tunN device inside the router namespace; applications
-# can then bind to a specific exit IP with `curl --interface <ip>` etc.
-#
-#   Router ns : owns the exit IPs. tunN gets EXIT/32 here. The TM joins this ns.
-#   Dialer ns : child namespace with a macvlan NIC on eth0. The tunnel engines
-#               run here and dial the proxies, so the exit IPs never capture the dial.
-#   Engines   : socks5/socks5h/socks:// proxies -> hev-socks5-tunnel
-#               every other scheme (http, https, ss, ...) -> tun2socks
-#   Default   : unbound traffic (no --interface) goes through tun$DEFAULT_TUN.
-#
-# NOTE: This function is defined but not wired to any CLI subcommand yet.
-#       It can be invoked by sourcing the script and calling it directly, e.g.
-#         source ./internetIncome.sh
-#         create_IP_to_Proxy_router proxies.txt
-#       or by adding a dispatch case later.
-#
-# Env   : DNS_MODE=dnscrypt|host|none   DEFAULT_TUN=1
-#         ENABLE_LOGS=false (true = dnscrypt query logs)
-#         USE_DNS_CACHE=true
-#         ROUTER_NAME=tm-router  ROUTER_IMAGE=alpine:latest
-#         TM_NAME=tm  TM_IMAGE=<image>  TM_ARGS="..."
-create_IP_to_Proxy_router() {
-  local PROXIES_FILE="${1:-proxies.txt}"
-  local ROUTER_NAME="${ROUTER_NAME:-tm-router}"
-  local ROUTER_IMAGE="${ROUTER_IMAGE:-alpine:latest}"
-  local TM_NAME="${TM_NAME:-tm}"
-  local TM_IMAGE="${TM_IMAGE:-}"
-  local TM_ARGS="${TM_ARGS:-}"
-  local DEFAULT_TUN="${DEFAULT_TUN:-1}"
-  local DNS_MODE="${DNS_MODE:-dnscrypt}"
-  local DNSCRYPT_UID=5353
-  local ok=false
-
-  [[ $EUID -eq 0 ]] || { echo -e "${RED}Run as root. Exiting..${NOCOLOUR}"; exit 1; }
-  [[ -f "$PROXIES_FILE" ]] || { echo -e "${RED}$PROXIES_FILE not found. Exiting..${NOCOLOUR}"; exit 1; }
-  case "$DNS_MODE" in none|host|dnscrypt) ;; *) echo -e "${RED}DNS_MODE must be none, host or dnscrypt. Exiting..${NOCOLOUR}"; exit 1 ;; esac
-  docker info >/dev/null 2>&1 || { echo -e "${RED}Docker daemon not reachable. Exiting..${NOCOLOUR}"; exit 1; }
-
-  # ----------------------------- recreate router -------------------------------
-  echo -e "${YELLOW}Recreating $ROUTER_NAME (and $TM_NAME if present) ..${NOCOLOUR}"
-  docker rm -f "$TM_NAME" >/dev/null 2>&1 || true
-  docker rm -f "$ROUTER_NAME" >/dev/null 2>&1 || true
-
-  # Resolver file, same as the other internetIncome containers.
-  printf 'nameserver 8.8.8.8\nnameserver 8.8.4.4\nnameserver 1.1.1.1\nnameserver 1.0.0.1\n' > "$dns_resolver_file"
-  if [ ! -f "$dns_resolver_file" ]; then
-    echo -e "${RED}There is a problem creating resolver file. Exiting..${NOCOLOUR}"
-    exit 1
-  fi
-
-  # dnscrypt config, same as the other internetIncome containers.
-  if [ ! -f "$dnscrypt_config_file" ]; then
-    create_dnscrypt_config
-  fi
-
-  docker run -d --name "$ROUTER_NAME" --restart=always --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --device /dev/net/tun --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0 --mount type=bind,source=$PWD/$dns_resolver_file,target=/etc/resolv.conf,readonly --mount type=bind,source=$PWD/$dnscrypt_config_file,target=/etc/dnscrypt/dnscrypt-proxy.toml,readonly "$ROUTER_IMAGE" sh -c 'sed -i "/community/s/^#//" /etc/apk/repositories; apk add --no-cache --quiet iptables iproute2 curl unzip util-linux bind-tools dnscrypt-proxy >/tmp/apk.log 2>&1 || { cat /tmp/apk.log; exit 1; }; exec sleep infinity' >/dev/null
-
-  echo -e "${YELLOW}Waiting for router tools ..${NOCOLOUR}"
-  ok=false
-  for _ in $(seq 1 120); do
-    if docker exec "$ROUTER_NAME" sh -c 'command -v ip && command -v iptables && command -v curl && command -v unzip && command -v nsenter && command -v unshare && command -v setpriv && command -v dig && command -v dnscrypt-proxy' >/dev/null 2>&1; then
-      ok=true; break
-    fi
-    sleep 1
-  done
-  [[ "$ok" == true ]] || { echo -e "${RED}Router tools not installed. Exiting..${NOCOLOUR}"; docker logs "$ROUTER_NAME" | tail -20; exit 1; }
-
-  echo -e "${YELLOW}Checking router direct connectivity ..${NOCOLOUR}"
-  if ! docker exec "$ROUTER_NAME" sh -c 'curl -s --max-time 10 -o /dev/null -w "%{http_code}" https://ifconfig.me | grep -q 200'; then
-    echo -e "${RED}Router cannot reach the internet directly. Exiting..${NOCOLOUR}"
-    docker exec "$ROUTER_NAME" cat /etc/resolv.conf || true
-    docker exec "$ROUTER_NAME" ip route || true
-    exit 1
-  fi
-  echo -e "${GREEN}Router direct connectivity OK.${NOCOLOUR}"
-
-  docker exec -i "$ROUTER_NAME" sh -c 'cat > /root/proxies.txt' < "$PROXIES_FILE"
-
-  # ----------------------------- fleet setup (inside router) -------------------
-  docker exec -i "$ROUTER_NAME" sh -s "$DNSCRYPT_UID" "$DEFAULT_TUN" "$DNS_MODE" "$ENABLE_LOGS" "$USE_DNS_CACHE" <<'ROUTER_EOF'
-set -eu
-
-DNSCRYPT_UID=$1
-DEFAULT_TUN=$2
-DNS_MODE=$3
-ENABLE_LOGS=$4
-USE_DNS_CACHE=$5
-PROXIES_FILE=/root/proxies.txt
-T2S=/usr/local/bin/tun2socks
-T2S_VER=v2.7.0
-HEV=/usr/local/bin/hev-socks5-tunnel
-HEV_VER=2.21.0
-DNSCRYPT=/usr/bin/dnscrypt-proxy
-DNSCRYPT_CFG=/etc/dnscrypt/dnscrypt-proxy.toml
-IPS_FILE=/etc/fleet/ips.txt
-
-# Colors (busybox ash supports echo -e)
-RED="\033[0;31m"
-GREEN="\033[0;32m"
-YELLOW="\033[0;33m"
-NOCOLOUR="\033[0m"
-
-say()     { echo -e "${YELLOW}[fleet] $*${NOCOLOUR}"; }
-say_ok()  { echo -e "${GREEN}[fleet] $*${NOCOLOUR}"; }
-say_err() { echo -e "${RED}[fleet] $*${NOCOLOUR}"; }
-
-# Scheme test: socks5 family goes to hev, everything else to tun2socks.
-is_socks5() {
-  case "$1" in
-    socks5://*|socks5h://*|socks://*) return 0 ;;
-  esac
-  return 1
-}
-
-# Split socks5://[user:pass@]host:port into S_USER, S_PASS, S_HOST, S_PORT.
-parse_socks() {
-  rest=${1#*://}
-  rest=${rest%%/*}
-  case "$rest" in
-    *@*) cred=${rest%@*}; hostport=${rest##*@} ;;
-    *)   cred=""; hostport=$rest ;;
-  esac
-  S_HOST=${hostport%:*}
-  S_PORT=${hostport##*:}
-  if [ -n "$cred" ]; then
-    S_USER=${cred%%:*}
-    S_PASS=${cred#*:}
-  else
-    S_USER=""
-    S_PASS=""
-  fi
-}
-
-mkdir -p /var/log /etc/fleet /etc/dnscrypt
-: > "$IPS_FILE"
-
-# --- proxy list ---
-sed 's/^[[:space:]]*//;s/[[:space:]]*$//' "$PROXIES_FILE" | grep -v '^$' | grep -v '^#' > /tmp/proxies.list || true
-N=$(wc -l < /tmp/proxies.list | tr -d ' ')
-[ "$N" -gt 0 ] || { say_err "No proxies in $PROXIES_FILE. Exiting.."; exit 1; }
-
-HAS_SOCKS=false
-HAS_OTHER=false
-while read -r p; do
-  if is_socks5 "$p"; then HAS_SOCKS=true; else HAS_OTHER=true; fi
-done < /tmp/proxies.list
-say "Engines needed: hev-socks5-tunnel=$HAS_SOCKS tun2socks=$HAS_OTHER .."
-
-# --- tun2socks binary (only if a non-socks5 proxy is present) ---
-if [ "$HAS_OTHER" = true ] && [ ! -x "$T2S" ]; then
-  case "$(uname -m)" in
-    x86_64|amd64)  A=linux-amd64 ;;
-    aarch64|arm64) A=linux-arm64 ;;
-    armv7l)        A=linux-armv7 ;;
-    *) say_err "Unsupported architecture. Exiting.."; exit 1 ;;
-  esac
-  say "Downloading tun2socks $T2S_VER ($A) .."
-  curl -fsSL -o /tmp/t2s.zip "https://github.com/xjasonlyu/tun2socks/releases/download/${T2S_VER}/tun2socks-${A}.zip"
-  unzip -o /tmp/t2s.zip -d /tmp >/dev/null
-  mv "/tmp/tun2socks-${A}" "$T2S"
-  chmod +x "$T2S"
-  rm -f /tmp/t2s.zip
-fi
-
-# --- hev-socks5-tunnel binary (only if a socks5 proxy is present) ---
-if [ "$HAS_SOCKS" = true ] && [ ! -x "$HEV" ]; then
-  case "$(uname -m)" in
-    x86_64|amd64)  A=linux-x86_64 ;;
-    aarch64|arm64) A=linux-arm64 ;;
-    armv7l|armv7)  A=linux-arm32 ;;
-    *) say_err "Unsupported architecture. Exiting.."; exit 1 ;;
-  esac
-  say "Downloading hev-socks5-tunnel $HEV_VER ($A) .."
-  curl -fsSL -o "$HEV" "https://github.com/heiher/hev-socks5-tunnel/releases/download/${HEV_VER}/hev-socks5-tunnel-${A}"
-  chmod +x "$HEV"
-fi
-
-# --- dnscrypt user ---
-if [ "$DNS_MODE" = dnscrypt ]; then
-  id -u dnscrypt >/dev/null 2>&1 || adduser -D -H -u "$DNSCRYPT_UID" dnscrypt
-fi
-
-# --- clean up a previous run ---
-pkill -f "$DNSCRYPT" 2>/dev/null || true
-pkill -f "$T2S" 2>/dev/null || true
-pkill -f "$HEV" 2>/dev/null || true
-pkill -f "unshare -n sleep infinity" 2>/dev/null || true
-rm -f /etc/fleet/hev-*.yml
-sleep 1
-for d in $(ip -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | grep '^tun[0-9]' || true); do
-  ip link del "$d" 2>/dev/null || true
-done
-ip link del mvd0 2>/dev/null || true
-for p in $(ip rule show | awk -F: '$1>=100 && $1<400 {print $1}' | sort -un); do
-  while ip rule del pref "$p" 2>/dev/null; do :; done
-done
-for t in $(seq 100 199); do ip route flush table "$t" 2>/dev/null || true; done
-while iptables -t nat -D OUTPUT -m owner --uid-owner "$DNSCRYPT_UID" -j RETURN 2>/dev/null; do :; done
-while iptables -t nat -D OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 2>/dev/null; do :; done
-while iptables -t nat -D OUTPUT -p tcp --dport 53 -j DNAT --to-destination 127.0.0.1:53 2>/dev/null; do :; done
-iptables -t nat -S POSTROUTING 2>/dev/null | grep -- "-s " | grep -- "! -o tun+" | while read -r rule; do eval "iptables -t nat ${rule/-A /-D }" 2>/dev/null || true; done
-
-sysctl -qw net.ipv6.conf.all.disable_ipv6=1 2>/dev/null || true
-
-# --- network parameters from the router's eth0 ---
-ETH_CIDR=$(ip -o -4 addr show dev eth0 | awk '{print $4}')
-ETH_IP=${ETH_CIDR%/*}
-PFX=${ETH_CIDR#*/}
-BASE=$(echo "$ETH_IP" | cut -d. -f1-3)
-GW=$(ip route show default | awk '{print $3; exit}')
-DIAL_IP="$BASE.250"
-say "eth0=$ETH_CIDR gw=$GW dialer=$DIAL_IP/$PFX dns_mode=$DNS_MODE"
-
-# --- dialer namespace ---
-unshare -n sleep infinity > /var/log/dialer.log 2>&1 < /dev/null &
-DPID=$!
-sleep 1
-if ! kill -0 "$DPID" 2>/dev/null; then
-  say_err "Dialer namespace failed. Exiting.."
-  cat /var/log/dialer.log
-  exit 1
-fi
-
-ip link add mvd0 link eth0 type macvlan mode bridge
-ip link set mvd0 netns "$DPID"
-nsenter -t "$DPID" -n sh -c "ip link set lo up; ip link set mvd0 up; ip addr add $DIAL_IP/$PFX dev mvd0; ip route add default via $GW dev mvd0"
-
-if ! nsenter -t "$DPID" -n sh -c 'curl -s --max-time 10 -o /dev/null -w "%{http_code}" https://ifconfig.me' | grep -q 200; then
-  say_err "Dialer namespace cannot reach the internet via macvlan. Exiting.."
-  nsenter -t "$DPID" -n ip addr || true
-  nsenter -t "$DPID" -n ip route || true
-  exit 1
-fi
-say_ok "Dialer connectivity OK."
-
-sysctl -qw net.ipv4.ip_nonlocal_bind=1 2>/dev/null || true
-
-# --- one tunnel per proxy ---
-i=0
-while read -r proxy; do
-  i=$((i+1))
-  dev="tun$i"
-  exit_ip=$(echo "$proxy" | sed -E 's#^[a-z0-9]+://([^@]*@)?([^:/]+).*#\2#')
-  table=$((99 + i))
-
-  if is_socks5 "$proxy"; then
-    engine=hev-socks5-tunnel
-    parse_socks "$proxy"
-    # Each device gets its own /24 so the TUN addresses never collide.
-    TUN_ADDR="198.18.$i.1"
-    HEV_CFG="/etc/fleet/$dev.yml"
-    {
-      echo "tunnel:"
-      echo "  name: $dev"
-      echo "  mtu: 1500"
-      echo "  multi-queue: false"
-      echo "  ipv4: $TUN_ADDR"
-      echo "socks5:"
-      echo "  address: '$S_HOST'"
-      echo "  port: $S_PORT"
-      echo "  udp: 'udp'"
-      if [ -n "$S_USER" ]; then
-        echo "  username: '$S_USER'"
-        echo "  password: '$S_PASS'"
-      fi
-    } > "$HEV_CFG"
-
-    say "Starting $dev  engine=$engine  exit=$exit_ip  proxy=${proxy##*@} .."
-    setsid nsenter -t "$DPID" -n "$HEV" "$HEV_CFG" > "/var/log/$dev.log" 2>&1 < /dev/null &
-  else
-    engine=tun2socks
-    say "Starting $dev  engine=$engine  exit=$exit_ip  proxy=${proxy##*@} .."
-    setsid nsenter -t "$DPID" -n "$T2S" --device "$dev" --proxy "$proxy" --mtu 1500 > "/var/log/$dev.log" 2>&1 < /dev/null &
-  fi
-
-  up=false
-  for _ in $(seq 1 40); do
-    if nsenter -t "$DPID" -n ip link show "$dev" >/dev/null 2>&1; then up=true; break; fi
-    sleep 0.25
-  done
-  if [ "$up" != true ]; then
-    say_err "$dev did not appear ($engine). Exiting.."
-    tail -20 "/var/log/$dev.log" || true
-    exit 1
-  fi
-
-  nsenter -t "$DPID" -n ip link set "$dev" netns 1
-
-  ip link set "$dev" up
-  ip addr replace "$exit_ip/32" dev "$dev"
-  ip route replace default dev "$dev" table "$table"
-  ip rule add pref $((200 + i)) from "$exit_ip" lookup "$table"
-
-  iptables -t nat -C POSTROUTING -s "$exit_ip" ! -o tun+ -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s "$exit_ip" ! -o tun+ -j MASQUERADE
-
-  echo "$exit_ip" >> "$IPS_FILE"
-done < /tmp/proxies.list
-
-# --- default exit: unbound traffic goes through tun$DEFAULT_TUN ---
-DEFAULT_TABLE=$((99 + DEFAULT_TUN))
-ip rule add pref 300 lookup "$DEFAULT_TABLE"
-say "Unbound traffic -> tun$DEFAULT_TUN (table $DEFAULT_TABLE)"
-
-# --- DNS mode ---
-case "$DNS_MODE" in
-  none)
-    say "DNS: no bypass (follows tun$DEFAULT_TUN)"
-    ;;
-
-  host)
-    ip rule add pref 100 ipproto udp dport 53 lookup main
-    ip rule add pref 100 ipproto tcp dport 53 lookup main
-    say "DNS: host resolver via eth0"
-    ;;
-
-  dnscrypt)
-    touch /var/log/dnscrypt.log && chown dnscrypt /var/log/dnscrypt.log
-
-    # Port 53 is privileged. Dropping to uid 5353 also drops the capability
-    # to bind it, so pass net_bind_service explicitly.
-    setsid setpriv --reuid="$DNSCRYPT_UID" --regid="$DNSCRYPT_UID" --clear-groups --inh-caps=+net_bind_service --ambient-caps=+net_bind_service "$DNSCRYPT" -config "$DNSCRYPT_CFG" > /var/log/dnscrypt.log 2>&1 < /dev/null &
-    sleep 3
-    if ! pgrep -f "$DNSCRYPT" >/dev/null 2>&1; then
-      say_err "dnscrypt-proxy exited. Exiting.."
-      tail -20 /var/log/dnscrypt.log
-      exit 1
-    fi
-
-    # dnscrypt's own upstream queries are exempt by uid, so they reach tun$DEFAULT_TUN
-    iptables -t nat -A OUTPUT -m owner --uid-owner "$DNSCRYPT_UID" -j RETURN
-    iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53
-    iptables -t nat -A OUTPUT -p tcp --dport 53 -j DNAT --to-destination 127.0.0.1:53
-    say "DNS: dnscrypt-proxy (uid $DNSCRYPT_UID) via tun$DEFAULT_TUN"
-    ;;
-esac
-
-# --- verify ---
-say "Verifying .."
-fail=0
-if dig +time=5 +tries=1 ifconfig.me +short | grep -q .; then
-  echo -e "  ${GREEN}DNS OK${NOCOLOUR}"
-else
-  echo -e "  ${RED}DNS FAILED (mode=$DNS_MODE)${NOCOLOUR}"; fail=1
-fi
-got=$(curl -s --max-time 20 https://ifconfig.me 2>/dev/null || true)
-if [ -n "$got" ]; then
-  echo -e "  ${GREEN}unbound -> $got (expect tun$DEFAULT_TUN exit)${NOCOLOUR}"
-else
-  echo -e "  ${RED}unbound request FAILED${NOCOLOUR}"; fail=1
-fi
-while read -r exit_ip; do
-  got=$(curl -s --max-time 20 --interface "$exit_ip" https://ifconfig.me 2>/dev/null || true)
-  if [ "$got" = "$exit_ip" ]; then
-    echo -e "  ${GREEN}$exit_ip OK${NOCOLOUR}"
-  else
-    echo -e "  ${RED}$exit_ip got '${got:-nothing}'${NOCOLOUR}"; fail=1
-  fi
-done < "$IPS_FILE"
-
-if [ "$fail" -ne 0 ]; then
-  say_err "Some checks failed. Diagnostics:"
-  echo "--- dnscrypt.log"; tail -20 /var/log/dnscrypt.log 2>/dev/null || true
-  echo "--- routes";       ip route
-  echo "--- rules";        ip rule
-  echo "--- nat OUTPUT";   iptables -t nat -S OUTPUT
-  echo "--- tun1.log";     tail -10 /var/log/tun1.log 2>/dev/null || true
-fi
-say_ok "Ready: $N tunnel(s). Bind addresses in $IPS_FILE"
-ROUTER_EOF
-
-  # ----------------------------- TM container ----------------------------------
-  if [[ -n "$TM_IMAGE" ]]; then
-    echo -e "${YELLOW}Starting $TM_NAME container..${NOCOLOUR}"
-    # shellcheck disable=SC2086
-    docker run -d --name "$TM_NAME" --network container:"$ROUTER_NAME" $TM_ARGS "$TM_IMAGE" >/dev/null
-    echo -e "${GREEN}Container $TM_NAME started successfully.${NOCOLOUR}"
-  else
-    echo -e "${YELLOW}TM_IMAGE not set. Start the TM with:${NOCOLOUR}"
-    echo "  docker run -d --name $TM_NAME --network container:$ROUTER_NAME <tm-image>"
-  fi
-
-  echo -e "${GREEN}Bind addresses: docker exec $ROUTER_NAME cat /etc/fleet/ips.txt${NOCOLOUR}"
 }
 
 # Update and Install Docker
