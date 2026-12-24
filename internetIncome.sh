@@ -105,6 +105,7 @@ restricted_ports=(1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95
 # Flags
 container_pulled=false
 docker_in_docker_detected=false
+router_created=false
 # Images already checked for existing direct-connection containers in this run (asked only once per image)
 declare -A checked_images
 
@@ -2118,7 +2119,10 @@ start_containers() {
       if [[ "$TRAFFMONETIZER_ROUTER_MODE" = true && "$START_ONLY" != true ]]; then
         # Create the router first, it writes the bind addresses to the IP file
         local router_name="tmrouter$UNIQUE_ID"
-        create_IP_to_Proxy_router "$router_name"
+        if [ "$router_created" != true ]; then
+          create_IP_to_Proxy_router "$router_name"
+          router_created=true
+        fi
         # Create Traffmonetizer router folder
         mkdir -p $PWD/$traffmonetizer_data_folder/data-router
         sudo chmod -R 777 $PWD/$traffmonetizer_data_folder/data-router
@@ -2345,50 +2349,37 @@ start_containers() {
 
    # Starting Earn FM Fleetshare container
   if [[ $EARN_FM_API && "$USE_EARN_FM_FLEETSHARE" = true ]]; then
-    if [ "$container_pulled" = false ]; then
+    if [ "$container_pulled" = false ] && [ "$START_ONLY" != true ]; then
       sudo docker pull earnfm/fleetshare:latest
-      if [ -f "$proxies_file" ]; then
-        SOCKS_PROXIES=()
-        while IFS= read -r line; do
-          # Skip empty lines
-          [[ -z "$line" ]] && continue
-          if [[ "$line" == socks5://* ]]; then
-            # Remove socks5:// prefix for config format
-            earn_proxy="${line#socks5://}"
-            SOCKS_PROXIES+=("\"$earn_proxy\"")
-          fi
-        done < "$proxies_file"
-        if [[ ${#SOCKS_PROXIES[@]} -eq 0 ]]; then
-          echo -e "${RED}Proxies file $proxies_file does not have socks5 proxies. Exiting..${NOCOLOUR}"
-          exit 1
-        fi
-      	cat > "$earn_fm_config_file" <<-EOF
+      # Create the router first, unless it already exists in this run
+      local router_name="tmrouter$UNIQUE_ID"
+      if [ "$router_created" != true ]; then
+        create_IP_to_Proxy_router "$router_name"
+        router_created=true
+      fi
+
+      # One /32 subnet for every bind IP of the router
+      local earn_fm_subnets
+      earn_fm_subnets=$(awk 'NF { printf "%s\"%s/32\"", separator, $1; separator=", " }' "$PWD/$router_data_folder/$router_ips_file")
+      cat > "$earn_fm_config_file" <<-EOF
 	{
 	  "apiKey": "$EARN_FM_API",
 	  "devices": {
-	    "subnets": [],
-	    "socksProxies": [$(IFS=,; echo "${SOCKS_PROXIES[*]}")]
+	    "subnets": [$earn_fm_subnets]
 	  },
-	  "debug": false
+	  "print_debug": false
 	}
 	EOF
-        if [ ! -f "$earn_fm_config_file" ]; then
-          echo -e "${RED}Config file could not be generated for EarnFM Fleetshare. Exiting..${NOCOLOUR}"
-          exit 1
-        fi
-        if [ ! -f $dnscrypt_config_file ]; then
-          create_dnscrypt_config
-        fi
-
-        docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock --mount type=bind,source=$(which docker),target=/usr/bin/docker --mount type=bind,source=$PWD,target=/earnfm --network none docker:cli /bin/sh -c 'cd /earnfm && chmod +x /earnfm/restart.sh && while true; do sleep 86400; /earnfm/restart.sh --restartEarnFM; done')
-        execute_docker_command "EarnFM Restart" "dindearnfm$UNIQUE_ID$i" "docker:cli" "${docker_parameters[@]}"
-
-        docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --mount type=bind,source=$PWD/$earn_fm_config_file,target=/app/config.json  --mount type=bind,source=$PWD/dns-config.toml,target=/proxy-dns/dns-config.toml --cap-add=NET_ADMIN --entrypoint /bin/sh earnfm/fleetshare:latest -c "apk add --no-cache iptables dnscrypt-proxy && iptables -t nat -A PREROUTING -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 && iptables -t nat -A OUTPUT -p udp --dport 53 -j DNAT --to-destination 127.0.0.1:53 && (dnscrypt-proxy -config /proxy-dns/dns-config.toml &) && /app/main")
-        execute_docker_command "EarnFM Fleetshare" "earnfm$UNIQUE_ID$i" "earnfm/fleetshare:latest" "${docker_parameters[@]}"
-      else
-        echo -e "${RED}Proxies file $proxies_file does not exist. Exiting..${NOCOLOUR}"
+      if [ ! -s "$earn_fm_config_file" ]; then
+        echo -e "${RED}Config file could not be generated for EarnFM Fleetshare. Exiting..${NOCOLOUR}"
         exit 1
       fi
+
+      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock --mount type=bind,source=$(which docker),target=/usr/bin/docker --mount type=bind,source=$PWD,target=/earnfm --network none docker:cli /bin/sh -c 'cd /earnfm && chmod +x /earnfm/restart.sh && while true; do sleep 86400; /earnfm/restart.sh --restartEarnFM; done')
+      execute_docker_command "EarnFM Restart" "dindearnfm$UNIQUE_ID$i" "docker:cli" "${docker_parameters[@]}"
+
+      docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --network=container:$router_name --mount type=bind,source=$PWD/$earn_fm_config_file,target=/app/config.json,readonly earnfm/fleetshare:latest)
+      execute_docker_command "EarnFM Fleetshare" "earnfm$UNIQUE_ID" "earnfm/fleetshare:latest" "${docker_parameters[@]}"
     fi
   fi
 
