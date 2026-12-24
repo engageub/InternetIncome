@@ -1886,7 +1886,12 @@ start_containers() {
         else
           echo -e "${YELLOW}JWT already exists in $PWD/$urnetwork_data_folder/data-proxy/.urnetwork. Skipping copy..${NOCOLOUR}"
         fi
-        docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --cap-add=NET_ADMIN --cap-add=NET_RAW --sysctl net.ipv4.ip_forward=1 -e AUTH=authcode -e URNETWORK_PROFILE=auto -e URNETWORK_RAMLOGS=1 -e HOST_HOSTNAME=$DEVICE_NAME$i --mount type=bind,source=$PWD/$urnetwork_data_folder/data-proxy/.urnetwork,target=/root/.urnetwork --mount type=bind,source=$PWD/$ur_proxies_file,target=/app/proxy.txt ghcr.io/urfoundation/meso-miner:latest)
+        # Use the direct connection along with the proxies only if both are enabled
+        local UR_DIRECT_PARAM="-e DISABLE_DIRECT_IP=1"
+        if [[ "$USE_PROXIES" = true && "$USE_DIRECT_CONNECTION" = true ]]; then
+          UR_DIRECT_PARAM=""
+        fi
+        docker_parameters=($LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --cap-add=NET_ADMIN --cap-add=NET_RAW --sysctl net.ipv4.ip_forward=1 -e AUTH=authcode -e URNETWORK_PROFILE=auto -e URNETWORK_RAMLOGS=1 -e HOST_HOSTNAME=$DEVICE_NAME$i $UR_DIRECT_PARAM --mount type=bind,source=$PWD/$urnetwork_data_folder/data-proxy/.urnetwork,target=/root/.urnetwork --mount type=bind,source=$PWD/$ur_proxies_file,target=/app/proxy.txt ghcr.io/urfoundation/meso-miner:latest)
         execute_docker_command "URnetwork" "urnetwork$UNIQUE_ID$i" "ghcr.io/urfoundation/meso-miner:latest" "${docker_parameters[@]}"
       fi
     fi
