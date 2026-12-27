@@ -840,6 +840,14 @@ create_IP_to_Proxy_router() {
     exit 1
   fi
 
+  # Unbound traffic uses tun$DEFAULT_TUN. A tunnel that does not exist would leave it on the direct connection
+  local proxy_count
+  proxy_count=$(sed 's/^[[:space:]]*//;s/[[:space:]]*$//' "$proxies_file" | grep -v '^$' | grep -vc '^#')
+  if [[ ! "$default_tun" =~ ^[1-9][0-9]{0,4}$ ]] || [ "$default_tun" -gt "$proxy_count" ]; then
+    echo -e "${RED}DEFAULT_TUN must be a number from 1 to the number of proxies ($proxy_count), got '$default_tun'. Exiting..${NOCOLOUR}"
+    exit 1
+  fi
+
   sudo docker pull $router_image
 
   # Copy the tunnel engines from their images, only for the proxy types in use
@@ -925,6 +933,12 @@ mkdir -p /etc/fleet /etc/hev /etc/dnscrypt
 sed 's/^[[:space:]]*//;s/[[:space:]]*$//' "$PROXIES_FILE" | grep -v '^$' | grep -v '^#' > /tmp/proxies.list || true
 N=$(wc -l < /tmp/proxies.list | tr -d ' ')
 [ "$N" -gt 0 ] || { say_err "No proxies in $PROXIES_FILE. Exiting.."; exit 1; }
+
+# DEFAULT_TUN must name one of the N tunnels, as the proxies file can change between starts
+case "$DEFAULT_TUN" in
+  ''|0*|*[!0-9]*|??????*) say_err "DEFAULT_TUN must be a number from 1 to $N, got '$DEFAULT_TUN'. Exiting.."; exit 1 ;;
+esac
+[ "$DEFAULT_TUN" -le "$N" ] || { say_err "DEFAULT_TUN=$DEFAULT_TUN but there are only $N proxies. Exiting.."; exit 1; }
 
 HAS_SOCKS=false
 HAS_OTHER=false
@@ -1042,6 +1056,7 @@ while read -r proxy; do
       echo "  mtu: 1500"
       echo "  multi-queue: false"
       echo "  ipv4: $TUN_ADDR"
+      echo "  icmp: 'reply'"
       echo "socks5:"
       echo "  address: '$S_HOST'"
       echo "  port: $S_PORT"
