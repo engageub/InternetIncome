@@ -815,6 +815,7 @@ wait_for_process() {
 #
 # Optional properties: DNS_MODE=dnscrypt|host|none  DEFAULT_TUN=1
 #                      USE_PUBLIC_IPS=false  PRIVATE_IP_PREFIX=10.111
+#                      VERIFY_ROUTER=false
 # Usage: create_IP_to_Proxy_router <router_name>
 create_IP_to_Proxy_router() {
   local router_name="$1"
@@ -1044,8 +1045,6 @@ while read -r proxy; do
   if is_socks5 "$proxy"; then
     engine=hev-socks5-tunnel
     parse_socks "$proxy"
-    # Each device gets its own /24 so the TUN addresses never collide.
-    TUN_ADDR="198.18.$i.1"
     # hev-socks5-tunnel only reads a config file path, so the config is piped
     # through stdin (/dev/fd/0) instead of writing a yml file for every proxy.
     say "Starting $dev  engine=$engine  bind=$bind_ip  proxy=${proxy##*@} .."
@@ -1054,9 +1053,7 @@ while read -r proxy; do
       echo "  log-level: $ENGINE_LOG_LEVEL"
       echo "tunnel:"
       echo "  name: $dev"
-      echo "  mtu: 1500"
       echo "  multi-queue: false"
-      echo "  ipv4: $TUN_ADDR"
       echo "  icmp: 'reply'"
       echo "socks5:"
       echo "  address: '$S_HOST'"
@@ -1070,7 +1067,7 @@ while read -r proxy; do
   else
     engine=tun2socks
     say "Starting $dev  engine=$engine  bind=$bind_ip  proxy=${proxy##*@} .."
-    setsid nsenter -t "$DPID" -n "$T2S" --device "$dev" --proxy "$proxy" --mtu 1500 --loglevel "$ENGINE_LOG_LEVEL" < /dev/null &
+    setsid nsenter -t "$DPID" -n "$T2S" --device "$dev" --proxy "$proxy" --loglevel "$ENGINE_LOG_LEVEL" < /dev/null &
   fi
 
   up=false
@@ -1134,36 +1131,21 @@ esac
 # The tunnels are ready for use. The checks below are only reported in the logs.
 touch /etc/fleet/ready
 
-# --- verify ---
-say "Verifying .."
-fail=0
-if dig +time=5 +tries=1 ifconfig.me +short | grep -q .; then
-  echo -e "  ${GREEN}DNS OK${NOCOLOUR}"
-else
-  echo -e "  ${RED}DNS FAILED (mode=$DNS_MODE)${NOCOLOUR}"; fail=1
-fi
-got=$(curl -s --max-time 20 https://ifconfig.me 2>/dev/null || true)
-if [ -n "$got" ]; then
-  echo -e "  ${GREEN}unbound -> $got (expect tun$DEFAULT_TUN exit)${NOCOLOUR}"
-else
-  echo -e "  ${RED}unbound request FAILED${NOCOLOUR}"; fail=1
-fi
-while read -r bind_ip; do
-  got=$(curl -s --max-time 20 --interface "$bind_ip" https://ifconfig.me 2>/dev/null || true)
-  # Public mode: the exit must equal the bind IP.
-  # Private mode: any exit is fine as long as it is not the direct IP.
-  if { [ "$USE_PUBLIC_IPS" = true ] && [ "$got" = "$bind_ip" ]; } || { [ "$USE_PUBLIC_IPS" != true ] && [ -n "$got" ] && [ "$got" != "$DIRECT_IP" ]; }; then
-    echo -e "  ${GREEN}$bind_ip -> $got OK${NOCOLOUR}"
+# --- verify (off by default, VERIFY_ROUTER=true turns it on) ---
+# Checks DNS and the default exit only. Proxies are not called one by one.
+if [ "$VERIFY_ROUTER" = true ]; then
+  say "Verifying .."
+  if dig +time=5 +tries=1 ifconfig.me +short | grep -q .; then
+    echo -e "  ${GREEN}DNS OK${NOCOLOUR}"
   else
-    echo -e "  ${RED}$bind_ip got '${got:-nothing}'${NOCOLOUR}"; fail=1
+    echo -e "  ${RED}DNS FAILED (mode=$DNS_MODE)${NOCOLOUR}"
   fi
-done < "$IPS_FILE"
-
-if [ "$fail" -ne 0 ]; then
-  say_err "Some checks failed. Diagnostics:"
-  echo "--- routes";       ip route
-  echo "--- rules";        ip rule
-  echo "--- nat OUTPUT";   iptables -t nat -S OUTPUT
+  got=$(curl -s --max-time 20 https://ifconfig.me 2>/dev/null || true)
+  if [ -n "$got" ]; then
+    echo -e "  ${GREEN}unbound -> $got (expect tun$DEFAULT_TUN exit)${NOCOLOUR}"
+  else
+    echo -e "  ${RED}unbound request FAILED${NOCOLOUR}"
+  fi
 fi
 say_ok "Ready: $N tunnel(s). Bind addresses in $IPS_FILE"
 
@@ -1176,7 +1158,7 @@ ROUTER_EOF
   local router_logs="--log-driver=json-file --log-opt max-size=1m"
 
   # No memory or CPU limits, as this one container carries the traffic of all proxies
-  docker_parameters=($router_logs $DNS_VOLUME --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --device /dev/net/tun --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0 -e DNS_MODE="$dns_mode" -e DEFAULT_TUN="$default_tun" -e PRIVATE_IP_PREFIX="$private_ip_prefix" -e USE_PUBLIC_IPS="$USE_PUBLIC_IPS" -e ENABLE_LOGS="$ENABLE_LOGS" -e ROUTER_IPS_FILE="$router_ips_file" -e RED="$RED" -e GREEN="$GREEN" -e YELLOW="$YELLOW" -e NOCOLOUR="$NOCOLOUR" --mount type=bind,source=$PWD/$router_script_file,target=/root/router.sh,readonly --mount type=bind,source=$PWD/$proxies_file,target=/root/proxies.txt,readonly --mount type=bind,source=$PWD/$dnscrypt_config_file,target=/etc/dnscrypt/dnscrypt-proxy.toml,readonly --mount type=bind,source=$PWD/$router_data_folder,target=/etc/fleet "${engine_mounts[@]}" $router_image sh /root/router.sh)
+  docker_parameters=($router_logs $DNS_VOLUME --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --device /dev/net/tun --sysctl net.ipv4.conf.all.rp_filter=0 --sysctl net.ipv4.conf.default.rp_filter=0 -e DNS_MODE="$dns_mode" -e DEFAULT_TUN="$default_tun" -e PRIVATE_IP_PREFIX="$private_ip_prefix" -e USE_PUBLIC_IPS="$USE_PUBLIC_IPS" -e ENABLE_LOGS="$ENABLE_LOGS" -e VERIFY_ROUTER="$VERIFY_ROUTER" -e ROUTER_IPS_FILE="$router_ips_file" -e RED="$RED" -e GREEN="$GREEN" -e YELLOW="$YELLOW" -e NOCOLOUR="$NOCOLOUR" --mount type=bind,source=$PWD/$router_script_file,target=/root/router.sh,readonly --mount type=bind,source=$PWD/$proxies_file,target=/root/proxies.txt,readonly --mount type=bind,source=$PWD/$dnscrypt_config_file,target=/etc/dnscrypt/dnscrypt-proxy.toml,readonly --mount type=bind,source=$PWD/$router_data_folder,target=/etc/fleet "${engine_mounts[@]}" $router_image sh /root/router.sh)
   execute_docker_command "Router" "$router_name" "$router_image" "${docker_parameters[@]}"
 
   echo -e "${YELLOW}Waiting for the router to set up the tunnels..${NOCOLOUR}"
