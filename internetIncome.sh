@@ -926,7 +926,7 @@ parse_socks() {
   fi
 }
 
-mkdir -p /etc/fleet /etc/hev /etc/dnscrypt
+mkdir -p /etc/fleet /etc/dnscrypt
 : > "$IPS_FILE"
 
 # --- proxy list ---
@@ -967,7 +967,6 @@ pkill -f "$DNSCRYPT" 2>/dev/null || true
 pkill -f "$T2S" 2>/dev/null || true
 pkill -f "$HEV" 2>/dev/null || true
 pkill -f "unshare -n sleep infinity" 2>/dev/null || true
-rm -f /etc/hev/*.yml
 sleep 1
 for d in $(ip -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | grep '^tun[0-9]' || true); do
   ip link del "$d" 2>/dev/null || true
@@ -1047,7 +1046,9 @@ while read -r proxy; do
     parse_socks "$proxy"
     # Each device gets its own /24 so the TUN addresses never collide.
     TUN_ADDR="198.18.$i.1"
-    HEV_CFG="/etc/hev/$dev.yml"
+    # hev-socks5-tunnel only reads a config file path, so the config is piped
+    # through stdin (/dev/fd/0) instead of writing a yml file for every proxy.
+    say "Starting $dev  engine=$engine  bind=$bind_ip  proxy=${proxy##*@} .."
     {
       echo "misc:"
       echo "  log-level: $ENGINE_LOG_LEVEL"
@@ -1065,10 +1066,7 @@ while read -r proxy; do
         echo "  username: '$S_USER'"
         echo "  password: '$S_PASS'"
       fi
-    } > "$HEV_CFG"
-
-    say "Starting $dev  engine=$engine  bind=$bind_ip  proxy=${proxy##*@} .."
-    setsid nsenter -t "$DPID" -n "$HEV" "$HEV_CFG" < /dev/null &
+    } | setsid nsenter -t "$DPID" -n "$HEV" /dev/fd/0 &
   else
     engine=tun2socks
     say "Starting $dev  engine=$engine  bind=$bind_ip  proxy=${proxy##*@} .."
