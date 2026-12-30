@@ -1706,12 +1706,17 @@ start_containers() {
     if [ "$CLOSE_ALL_PORTS" != true ]; then
       myst_iptables="iptables -t nat -A PREROUTING -p tcp --dport 4449 -j DNAT --to-destination 127.0.0.1:4449 && iptables -A FORWARD -p tcp -d 127.0.0.1 --dport 4449 -j ACCEPT && "
     fi
-    # Get the original entrypoint and cmd from the image instead of hardcoding them
-    local myst_cmd
-    myst_cmd=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}} {{join .Config.Cmd " "}}' mysteriumnetwork/myst:latest)
+    # Get the original entrypoint from the image instead of hardcoding it.
+    # The service arguments are kept explicit, as the agreement flag is required by the script.
+    local myst_entrypoint
+    myst_entrypoint=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}}' mysteriumnetwork/myst:latest)
+    if [ -z "${myst_entrypoint// /}" ]; then
+      echo -e "${RED}Could not read the entrypoint of mysteriumnetwork/myst:latest. Exiting..${NOCOLOUR}"
+      exit 1
+    fi
     mkdir -p $PWD/$mysterium_data_folder/node$i
     sudo chmod -R 777 $PWD/$mysterium_data_folder/node$i
-    docker_parameters=(--sysctl net.ipv4.conf.all.route_localnet=1 $LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --cap-add=NET_ADMIN $NETWORK_TUN --mount type=bind,source=$PWD/$mysterium_data_folder/node$i,target=/var/lib/mysterium-node $myst_port --entrypoint sh mysteriumnetwork/myst:latest -c "${myst_iptables}exec $myst_cmd")
+    docker_parameters=(--sysctl net.ipv4.conf.all.route_localnet=1 $LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM --cap-add=NET_ADMIN $NETWORK_TUN --mount type=bind,source=$PWD/$mysterium_data_folder/node$i,target=/var/lib/mysterium-node $myst_port --entrypoint sh mysteriumnetwork/myst:latest -c "${myst_iptables}exec $myst_entrypoint service --agreed-terms-and-conditions")
     execute_docker_command "Mysterium" "myst$UNIQUE_ID$i" "mysteriumnetwork/myst:latest" "${docker_parameters[@]}"
     echo -e "${GREEN}Copy the following node url and paste in your browser${NOCOLOUR}"
     echo -e "${GREEN}You will also find the urls in the file $mysterium_file in the same folder${NOCOLOUR}"
