@@ -40,6 +40,7 @@ router_data_folder="router-data"
 titan_data_folder="titan-data"
 traffmonetizer_data_folder="traffmonetizerdata"
 urnetwork_data_folder="urnetwork-data"
+wipter_data_folder="wipter-data"
 
 # File names
 adnade_containers_file="adnadecontainers.txt"
@@ -100,7 +101,7 @@ vpns_file="vpns.txt"
 required_files=($banner_file $generate_device_ids_file $properties_file $restart_file)
 files_to_be_removed=($adnade_containers_file $adnade_file $chrome_containers_file $chrome_profile_zipfile $connection_state_file $container_names_file $custom_chrome_file $custom_firefox_file $dns_resolver_file $dnscrypt_config_file $dnscrypt_google_config_file $dnscrypt_cloudflare_config_file $dnscrypt_proxy_idlepay $dnscrypt_proxy_urnetwork $earn_fm_config_file $ebesucher_file $firefox_containers_file $firefox_profile_zipfile $hev_binary_file $hev_dnscrypt_file $hev_hickory_dns_apk_file $hev_libgcc_apk_file $hickory_dns_config_file $hickory_dns_cloudflare_config_file $hickory_dns_google_config_file $idlepay_proxies_file $iptables_apk_file $libmnl_apk_file $libnftnl_apk_file $mysterium_file $networks_file $process_id_file $proxybasexyz_proxies_file $router_script_file $subnets_file $tun2socks_binary_file $tun2socks_dnscrypt_file $tun2socks_hickory_dns_apk_file $tun2socks_libgcc_apk_file $uprock_file $ur_data_proxies_file $ur_proxies_file)
 folders_to_be_removed=($adnade_data_folder $chrome_data_folder $chrome_profile_data $earnapp_data_folder $firefox_data_folder $firefox_profile_data $router_data_folder)
-back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $proxybasexyz_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder)
+back_up_folders=($bitping_data_folder $custom_chrome_data_folder $custom_firefox_data_folder $idlepay_data_folder $mysterium_data_folder $netyield_data_folder $proxybasexyz_data_folder $titan_data_folder $traffmonetizer_data_folder $urnetwork_data_folder $wipter_data_folder)
 back_up_files=($antgain_file $earnapp_file $proxyrack_file)
 restricted_ports=(1 7 9 11 13 15 17 19 20 21 22 23 25 37 42 43 53 69 77 79 87 95 101 102 103 104 109 110 111 113 115 117 119 123 135 137 139 143 161 179 389 427 465 512 513 514 515 526 530 531 532 540 548 554 556 563 587 601 636 993 995 1719 1720 1723 2049 3659 4045 5060 5061 6000 6566 6665 6666 6667 6668 6669 6697 10080)
 
@@ -1650,15 +1651,21 @@ start_containers() {
         fi
         if [ "$USE_DNSCRYPT" != false ]; then
           # doh_volume, DNSCRYPT_RULES and DNSCRYPT_START are prepared above (single or separate DNS instances)
-          local hev_cmd
-          hev_cmd=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}} {{join .Config.Cmd " "}}' ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION)
-          HEV_CMD='need_install=0; for p in libmnl libnftnl iptables; do apk info -e "$p" >/dev/null 2>&1 || need_install=1; done; if [ "$need_install" = 1 ]; then saved_route="$(ip route show default)"; ip link set eth0 down; for p in libmnl libnftnl iptables; do apk info -e "$p" >/dev/null 2>&1 || apk add --allow-untrusted --no-network "/iptables/$p.apk" || exit 1; done; ip link set eth0 up; ip route replace $saved_route; fi && '"$DNSCRYPT_RULES"' && '"$DNSCRYPT_START"' && exec '"$hev_cmd"
+          # Read once, on the first socks5 proxy. container_pulled can already be true here (direct connection or VPNs start first)
+          if [ -z "$HEV_ENTRYPOINT" ]; then
+            sudo docker pull ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION
+            HEV_ENTRYPOINT=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}} {{join .Config.Cmd " "}}' ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION)
+          fi
+          HEV_CMD='need_install=0; for p in libmnl libnftnl iptables; do apk info -e "$p" >/dev/null 2>&1 || need_install=1; done; if [ "$need_install" = 1 ]; then saved_route="$(ip route show default)"; ip link set eth0 down; for p in libmnl libnftnl iptables; do apk info -e "$p" >/dev/null 2>&1 || apk add --allow-untrusted --no-network "/iptables/$p.apk" || exit 1; done; ip link set eth0 up; ip route replace $saved_route; fi && '"$DNSCRYPT_RULES"' && '"$DNSCRYPT_START"' && exec '"$HEV_ENTRYPOINT"
           docker_parameters=($HOST_NAME $LOGS_PARAM $TUN_DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $CUSTOM_NETWORK -e LOG_LEVEL=$TUN_LOG_PARAM --mount type=bind,source=/dev/net/tun,target=/dev/net/tun --mount type=bind,source=$PWD/iptables.apk,target=/iptables/iptables.apk --mount type=bind,source=$PWD/libmnl.apk,target=/iptables/libmnl.apk --mount type=bind,source=$PWD/libnftnl.apk,target=/iptables/libnftnl.apk $doh_volume --cap-add=NET_ADMIN $combined_ports -e SOCKS5_ADDR="$SOCKS_ADDR" -e SOCKS5_PORT="$SOCKS_PORT" -e SOCKS5_USERNAME="$SOCKS_USER" -e SOCKS5_PASSWORD="$SOCKS_PASS" -e ICMP='reply' --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --no-healthcheck --entrypoint sh ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION -c "$HEV_CMD")
         else
           # doh_volume, HICKORY_RULES and HICKORY_START are prepared above (single or separate DNS instances)
-          local hev_cmd
-          hev_cmd=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}} {{join .Config.Cmd " "}}' ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION)
-          HEV_CMD='need_install=0; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || need_install=1; done; if [ "$need_install" = 1 ]; then saved_route="$(ip route show default)"; ip link set eth0 down; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || apk add --allow-untrusted --no-network "/iptables/$p.apk" || exit 1; done; ip link set eth0 up; ip route replace $saved_route; fi && '"$HICKORY_RULES"' && '"$HICKORY_START"' && exec '"$hev_cmd"
+          # Read once, on the first socks5 proxy. container_pulled can already be true here (direct connection or VPNs start first)
+          if [ -z "$HEV_ENTRYPOINT" ]; then
+            sudo docker pull ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION
+            HEV_ENTRYPOINT=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}} {{join .Config.Cmd " "}}' ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION)
+          fi
+          HEV_CMD='need_install=0; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || need_install=1; done; if [ "$need_install" = 1 ]; then saved_route="$(ip route show default)"; ip link set eth0 down; for p in libmnl libnftnl iptables libgcc hickory-dns; do apk info -e "$p" >/dev/null 2>&1 || apk add --allow-untrusted --no-network "/iptables/$p.apk" || exit 1; done; ip link set eth0 up; ip route replace $saved_route; fi && '"$HICKORY_RULES"' && '"$HICKORY_START"' && exec '"$HEV_ENTRYPOINT"
           docker_parameters=($HOST_NAME $LOGS_PARAM $TUN_DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $CUSTOM_NETWORK -e LOG_LEVEL=$TUN_LOG_PARAM --mount type=bind,source=/dev/net/tun,target=/dev/net/tun --mount type=bind,source=$PWD/iptables.apk,target=/iptables/iptables.apk --mount type=bind,source=$PWD/libmnl.apk,target=/iptables/libmnl.apk --mount type=bind,source=$PWD/libnftnl.apk,target=/iptables/libnftnl.apk $doh_volume --cap-add=NET_ADMIN $combined_ports -e SOCKS5_ADDR="$SOCKS_ADDR" -e SOCKS5_PORT="$SOCKS_PORT" -e SOCKS5_USERNAME="$SOCKS_USER" -e SOCKS5_PASSWORD="$SOCKS_PASS" -e ICMP='reply' --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --no-healthcheck --entrypoint sh ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION -c "$HEV_CMD")
         fi
         execute_docker_command "Proxy" "tun$UNIQUE_ID$i" "ghcr.io/heiher/hev-socks5-tunnel:$HEVSOCKS_VERSION" "${docker_parameters[@]}"
@@ -1706,13 +1713,14 @@ start_containers() {
     if [ "$CLOSE_ALL_PORTS" != true ]; then
       myst_iptables="iptables -t nat -A PREROUTING -p tcp --dport 4449 -j DNAT --to-destination 127.0.0.1:4449 && iptables -A FORWARD -p tcp -d 127.0.0.1 --dport 4449 -j ACCEPT && "
     fi
-    # Get the original entrypoint from the image instead of hardcoding it.
-    # The service arguments are kept explicit, as the agreement flag is required by the script.
-    local myst_entrypoint
-    myst_entrypoint=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}}' mysteriumnetwork/myst:latest)
-    if [ -z "${myst_entrypoint// /}" ]; then
-      echo -e "${RED}Could not read the entrypoint of mysteriumnetwork/myst:latest. Exiting..${NOCOLOUR}"
-      exit 1
+    if [ "$container_pulled" = false ]; then
+      # Get the original entrypoint from the image instead of hardcoding it.
+      # The service arguments are kept explicit, as the agreement flag is required by the script.
+      myst_entrypoint=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}}' mysteriumnetwork/myst:latest)
+      if [ -z "${myst_entrypoint// /}" ]; then
+        echo -e "${RED}Could not read the entrypoint of mysteriumnetwork/myst:latest. Exiting..${NOCOLOUR}"
+        exit 1
+      fi
     fi
     mkdir -p $PWD/$mysterium_data_folder/node$i
     sudo chmod -R 777 $PWD/$mysterium_data_folder/node$i
@@ -1741,9 +1749,10 @@ start_containers() {
       fi
       uprock_container_port="-p $local_IP_address:$uprock_first_port:5111"
     fi
-    # Get the original entrypoint and cmd from the image instead of hardcoding them
-    local uprock_cmd
-    uprock_cmd=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}} {{join .Config.Cmd " "}}' ghcr.io/adfly8470/uprock/uprock@sha256:8de7b724d87d47fc0d5f1c192853565e3d4e9bb2f12a0e03d7613b170985dcf9)
+    if [ "$container_pulled" = false ]; then
+      # Get the original entrypoint and cmd from the image instead of hardcoding them
+      uprock_cmd=$(sudo docker image inspect --format '{{join .Config.Entrypoint " "}} {{join .Config.Cmd " "}}' ghcr.io/adfly8470/uprock/uprock@sha256:8de7b724d87d47fc0d5f1c192853565e3d4e9bb2f12a0e03d7613b170985dcf9)
+    fi
     docker_parameters=(--platform=linux/amd64 $LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN $uprock_container_port \
   -e VNC_PORT=5722 \
   -e WEBSOCKIFY_PORT=5111 \
@@ -2499,7 +2508,10 @@ start_containers() {
     if [[ "$NETWORK_TUN" == --network=multi* || -z "$proxy" ]]; then
       WIPTER_HOST_NAME="--hostname $DEVICE_NAME$i"
     fi
-    docker_parameters=($WIPTER_HOST_NAME $LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN -e WIPTER_EMAIL=$WIPTER_EMAIL -e WIPTER_PASSWORD=$WIPTER_PASSWORD ghcr.io/techroy23/docker-wipter:latest)
+    # Create Wipter data folder
+    mkdir -p $PWD/$wipter_data_folder/data$i
+    sudo chmod -R 777 $PWD/$wipter_data_folder/data$i
+    docker_parameters=($WIPTER_HOST_NAME $LOGS_PARAM $DNS_VOLUME $MAX_MEMORY_PARAM $MEMORY_RESERVATION_PARAM $MEMORY_SWAP_PARAM $CPU_PARAM $NETWORK_TUN -e WIPTER_EMAIL=$WIPTER_EMAIL -e WIPTER_PASSWORD=$WIPTER_PASSWORD --mount type=bind,source=$PWD/$wipter_data_folder/data$i,target=/root ghcr.io/techroy23/docker-wipter:latest)
     execute_docker_command "Wipter" "wipter$UNIQUE_ID$i" "ghcr.io/techroy23/docker-wipter:latest" "${docker_parameters[@]}"
   fi
 
