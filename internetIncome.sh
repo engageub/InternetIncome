@@ -1709,9 +1709,9 @@ start_containers() {
       fi
       myst_port="-p $local_IP_address:$mysterium_first_port:4449"
     fi
-    local myst_iptables=""
+    local myst_iptables="ip rule add to 10.182.0.0/16 lookup main priority 100 && "
     if [ "$CLOSE_ALL_PORTS" != true ]; then
-      myst_iptables="iptables -t nat -A PREROUTING -p tcp --dport 4449 -j DNAT --to-destination 127.0.0.1:4449 && iptables -A FORWARD -p tcp -d 127.0.0.1 --dport 4449 -j ACCEPT && "
+      myst_iptables="ip rule add to 10.182.0.0/16 lookup main priority 100 && iptables -t nat -A PREROUTING -p tcp --dport 4449 -j DNAT --to-destination 127.0.0.1:4449 && iptables -A FORWARD -p tcp -d 127.0.0.1 --dport 4449 -j ACCEPT && "
     fi
     if [ "$container_pulled" = false ]; then
       # Get the original entrypoint from the image instead of hardcoding it.
